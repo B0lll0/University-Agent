@@ -93,9 +93,9 @@ def _prepare_speech_text(text: str, is_ar: bool) -> str:
     t = re.sub(r"https?://\S+", "", t)
 
     if is_ar:
-        # Convert common campus Latin abbreviations & currency codes into natural Arabic words
+        # Convert common campus Latin abbreviations, currency codes & loanwords into natural vocalized Arabic
         replacements = [
-            (r"\bMSA\b", "إم إس إيه"),
+            (r"\bMSA\b", "إمْ إِسْ أَيْ"),
             (r"\bSSB\b", "مبنى خدمات الطلاب"),
             (r"\bEGP\b", "جنيه مصري"),
             (r"\bUSD\b", "دولار أمريكي"),
@@ -107,12 +107,17 @@ def _prepare_speech_text(text: str, is_ar: bool) -> str:
             (r"\$\s*([\d,]+)", r"\1 دولار"),
             (r"\b1st\s*Sem\b", "الترم الأول"),
             (r"\b2nd\s*Sem\b", "الترم الثاني"),
+            (r"فود\s+كورت", "فُود كُورت"),
+            (r"غرفة\s+0(\d)\b", r"غرفة \1"),
         ]
         for pat, rep in replacements:
             t = re.sub(pat, rep, t, flags=re.IGNORECASE)
         # Strip Latin-only parentheticals (e.g. "(Krispy Kreme)" after "كريسبي كريم") so Arabic Piper reads smoothly
         t = re.sub(r"\([A-Za-z0-9\s\-&'.]+\)", "", t)
-        # Keep spoken Arabic concise and natural (first ~480 chars up to sentence end)
+        # Collapse double punctuation (e.g. ": ، " from heading + first bullet) so Piper does not insert extra long pauses
+        t = re.sub(r":\s*[،,]+", ": ", t)
+        t = re.sub(r"[،,]+\s*[،,]+", "، ", t)
+        # Keep spoken Arabic concise and natural (first ~520 chars up to sentence end)
         t = re.sub(r"\s+", " ", t).strip()
         if len(t) > 520:
             cut = t[:520]
@@ -174,9 +179,14 @@ def synthesize_wav(text: str, lang: str = "en", rate: float = 1.0) -> Optional[b
         try:
             from piper.config import SynthesisConfig  # type: ignore
 
-            # Piper length_scale < 1.0 speaks faster, > 1.0 speaks slower
+            # Piper length_scale < 1.0 speaks faster; ar_JO-kareem defaults slow, so 0.76 gives natural conversational Arabic
             clamped_rate = max(0.75, min(1.35, float(rate or 1.0)))
-            syn_cfg = SynthesisConfig(length_scale=round(1.0 / clamped_rate, 3))
+            base_scale = 0.76 if is_ar else 0.96
+            syn_cfg = SynthesisConfig(
+                length_scale=round(base_scale / clamped_rate, 3),
+                noise_scale=0.55 if is_ar else 0.667,
+                noise_w_scale=0.65 if is_ar else 0.8,
+            )
             buf = io.BytesIO()
             with wave.open(buf, "wb") as wav_file:
                 voice.synthesize_wav(clean, wav_file, syn_config=syn_cfg)

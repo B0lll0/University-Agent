@@ -178,6 +178,12 @@
     });
 
     if (els.langToggleLabel) els.langToggleLabel.textContent = t.langSwitchLabel;
+    document.querySelectorAll('.quick-prompt-btn[data-prompt-ar]').forEach((btn) => {
+      const nextPrompt = state.lang === 'ar' ? btn.getAttribute('data-prompt-ar') : btn.getAttribute('data-prompt-en');
+      const nextLabel = state.lang === 'ar' ? btn.getAttribute('data-label-ar') : btn.getAttribute('data-label-en');
+      if (nextPrompt) btn.setAttribute('data-prompt', nextPrompt);
+      if (nextLabel) btn.textContent = nextLabel;
+    });
     if (els.avatarChatInput) els.avatarChatInput.placeholder = t.placeholderAvatarChat;
     if (els.searchInput) els.searchInput.placeholder = t.placeholderSearch;
     if (els.courseName) els.courseName.placeholder = t.placeholderCourse;
