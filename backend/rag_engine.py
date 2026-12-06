@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 
-TOKEN_RE = re.compile(r"[\u0600-\u06FF]+|[A-Za-z0-9]+")
+TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669]+|[A-Za-z0-9]+")
 VECTOR_DIM = 384
 COLLECTION_PREFIX = "campus_rag"
 
@@ -673,7 +673,7 @@ class EdgeRAGEngine:
                     if resp.status_code == 200:
                         msg_obj = resp.json().get("message") or {}
                         text = (msg_obj.get("content") or "").strip()
-                        if "NOT_IN_RECORDS" in text.upper() or re.search(
+                        if "NOT_IN_RECORDS" in text.upper() or "NOT IN RECORDS" in text.upper() or re.search(
                             r"(not mentioned in the (?:provided )?context|cannot find (?:this|that) information|no information (?:available|provided) in the context|لا توجد معلومات|غير مذكور في السياق)",
                             text,
                             re.IGNORECASE,
@@ -757,7 +757,7 @@ class EdgeRAGEngine:
                                     if not flushed_head:
                                         buffer_head += piece
                                         if len(buffer_head) >= 16 or data.get("done"):
-                                            if "NOT_IN_RECORDS" in buffer_head.upper():
+                                            if "NOT_IN_RECORDS" in buffer_head.upper() or "NOT IN RECORDS" in buffer_head.upper():
                                                 yield ("not_found", "NOT_IN_RECORDS", "not_found")
                                                 return
                                             flushed_head = True
@@ -768,7 +768,7 @@ class EdgeRAGEngine:
                                     break
 
                             full_text = "".join(full_parts).strip()
-                            if not full_text or "NOT_IN_RECORDS" in full_text.upper() or re.search(
+                            if not full_text or "NOT_IN_RECORDS" in full_text.upper() or "NOT IN RECORDS" in full_text.upper() or re.search(
                                 r"(not mentioned in the (?:provided )?context|cannot find (?:this|that) information|no information (?:available|provided) in the context|لا توجد معلومات|غير مذكور في السياق)",
                                 full_text,
                                 re.IGNORECASE,

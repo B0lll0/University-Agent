@@ -30,7 +30,7 @@ from backend.msa_curricula import (
 )
 from backend.parsers import ExtractedSection, clean_text, detect_language, parse_uploaded_file
 
-TOKEN_RE = re.compile(r"[\u0600-\u06FF]+|[A-Za-z0-9]+")
+TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669]+|[A-Za-z0-9]+")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?؟\n])\s+")
 
 
@@ -1400,8 +1400,58 @@ def resolve_msa_tuition_fees(question: str, pending_target: str = "") -> Optiona
         if matched_fac and matched_fac in MSA_TUITION_FEES:
             return _format_single_faculty_tuition(matched_fac, is_ar)
 
-    # Exclude bus fees, minimum scores, refund-only, or pure scholarship questions (let RAG answer those directly)
+    # Handle MSA Bus Fees directly with the official per-semester schedule
     is_bus_q = bool(re.search(r"\b(bus|buses|transportation)\b|(اتوبيس|أتوبيس|باص|مواصلات)", q_low, re.IGNORECASE))
+    asks_fee_or_price = bool(
+        re.search(
+            r"\b(fee|fees|cost|price|prices|how much|subscription|pay|payment)\b|(مصاريف|مصروفات|رسوم|اشتراك|سعر|بكام|كام|دفع)",
+            q_low,
+            re.IGNORECASE,
+        )
+    )
+    if is_bus_q and asks_fee_or_price:
+        if is_ar:
+            bus_ans = (
+                "رسوم أتوبيسات جامعة MSA الرسمية (تُدفع لكل فصل دراسي):\n"
+                "• أكتوبر – المتميز – أشجار – دريم – حدائق أكتوبر – الخمائل – بالم هيلز – نيو جيزة – حدائق الأهرام – الشيخ زايد – بيفرلي هيلز: 12,000 جنيه\n"
+                "• الهرم – فيصل – المريوطية – المهندسين – بحر الأعظم: 14,000 جنيه\n"
+                "• السيدة زينب – المنيل: 15,000 جنيه\n"
+                "• المعادي – المقطم – مدينة نصر – مصر الجديدة – شبرا: 17,000 جنيه\n"
+                "• القاهرة الجديدة – جسر السويس – حلوان – 15 مايو: 18,000 جنيه\n"
+                "• الرحاب: 23,000 جنيه | مدينتي: 25,000 جنيه\n\n"
+                "للحجز والدفع: أرسل الاسم والرقم الجامعي والمنطقة إلى Bus-payment@msa.edu.eg أو قم بزيارة غرفة الأتوبيس K108 في مبنى K."
+            )
+        else:
+            bus_ans = (
+                "Official MSA University Bus Fees (paid per semester):\n"
+                "• October / Motamayez / Ashgar / Dream / October Gardens / Al Khamayel / Palm Hills / New Giza / Hadayek El Ahram / Sheikh Zayed / Beverly Hills: 12,000 EGP\n"
+                "• Haram / Faisal / Mariouteya / Mohandessin / Bahr El Aazam: 14,000 EGP\n"
+                "• El Sayyeda Zeinab / El Manial: 15,000 EGP\n"
+                "• Maadi / Mokattam / Nasr City / Heliopolis / Masr El Gedida / Shubra: 17,000 EGP\n"
+                "• New Cairo / Suez Bridge / Helwan / 15 May: 18,000 EGP\n"
+                "• Al Rehab: 23,000 EGP | Madinaty: 25,000 EGP\n\n"
+                "To reserve & pay: email Bus-payment@msa.edu.eg with your full name, student ID, and area, or visit the Bus Room at Room K108 (Building K)."
+            )
+        return {
+            "answer": bus_ans,
+            "matches": [
+                {
+                    "id": "msa_bus_fees_official",
+                    "kind": "tuition_table",
+                    "title": "MSA Official Bus Subscription Fees",
+                    "excerpt": bus_ans[:260],
+                    "source_file": "MSA_Tuition_Fees_and_Scholarships_Official.md",
+                    "course": "MSA Official Tuition Fees (2026/2027)",
+                    "confidence": 0.99,
+                }
+            ],
+            "mode": "msa_tuition_guide",
+            "needs_gate": False,
+            "pending_target": "",
+            "gate_options": [],
+        }
+
+    # Exclude minimum scores or pure scholarship questions (let RAG answer those directly)
     is_min_score_q = bool(re.search(r"\b(minimum score|minimum scores|min score|acceptance rate|thanaweya score)\b|(الحد الادنى|الحد الأدنى|تنسيق)", q_low, re.IGNORECASE))
     is_pure_scholarship_q = bool(
         re.search(r"\b(scholarship|scholarships|discount|discounts)\b|(منح|منحة|منحه|خصم|خصومات)", q_low, re.IGNORECASE)
