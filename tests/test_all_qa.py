@@ -26,12 +26,28 @@ import sys
 import time
 import wave
 from dataclasses import dataclass
-from typing import Callable, List, Optional, Tuple
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 
 BASE_URL = "http://127.0.0.1:5050"
 OLLAMA_MODEL = "qwen2.5:1.5b-instruct-q4_K_M"
+TESTS_DIR = Path(__file__).resolve().parent
+
+TTS_BENCH_SAMPLES = [
+    ("en", "EN Short (Room C111)", "Room C111 is located in Building C, First floor, Room 11. Which gate did you enter from?"),
+    ("en", "EN Medium (Attendance)", "At MSA University, students must maintain a minimum of 75 percent attendance across all lectures, tutorials, and laboratories for each module."),
+    ("en", "EN Medium (ELPT)", "To be exempt from the English Language Placement Test, you must have valid IELTS, TOEFL, IGCSE English grade B or higher, IB, or qualifying SAT scores."),
+    ("en", "EN List (Food Court)", "MSA University Food Court restaurants and cafes:\n• Qadra\n• Krispy Kreme\n• Cinnabon\n• Cilantro\n• TBS (The Bakery Shop)\n• Batates & Zalabya\n• Abu Auf\n• Costa Coffee\n• Papa John's"),
+    ("en", "EN Long (Faculties)", "MSA University offers 11 faculties including Engineering, Computer Science, Dentistry, Pharmacy, Biotechnology, Physical Therapy, Management Sciences, Mass Communication, Arts and Design, Languages, and Nursing."),
+    ("ar", "AR Short (Room B205)", "قاعة B205 موجودة في مبنى B، الدور الثاني، غرفة 05. من أي بوابة دخلت؟"),
+    ("ar", "AR Short (Student Affairs)", "لا تتوفر هذه المعلومة في سجلات الكلية لدي. يرجى مراجعة شؤون الطلاب. هل تريد أن أرشدك إلى موقع شؤون الطلاب؟"),
+    ("ar", "AR Medium (Attendance)", "يشترط في جامعة MSA حضور 75 في المئة على الأقل في المحاضرات والسكاشن والمعامل لكل مادة، وتجاوز نسبة الغياب 25 في المئة يؤدي إلى الحرمان من الامتحان النهائي."),
+    ("ar", "AR List (Food Court)", "المطاعم والكافيهات الموجودة في فود كورت جامعة MSA:\n• قدرة (Qadra)\n• كريسبي كريم (Krispy Kreme)\n• سينابون (Cinnabon)\n• سيلانترو (Cilantro)\n• تي بي إس (TBS - The Bakery Shop)\n• بطاطس وزلابيا (Batates & Zalabya)\n• أبو عوف (Abu Auf)\n• كوستا كوفي (Costa Coffee)\n• بابا جونز (Papa John's)"),
+    ("ar", "AR Medium (Bus)", "مكتب اشتراكات أتوبيسات جامعة MSA الرسمي هو غرفة K108 في مبنى K بالدور الأول، ويغطي خطوط النقل في 6 أكتوبر والشيخ زايد والجيزة والقاهرة الكبرى."),
+]
 
 
 @dataclass
@@ -369,6 +385,144 @@ def ask_stream(session: requests.Session, tc: QATestCase) -> Tuple[dict, float, 
     return done_evt, (ttft_ms if ttft_ms is not None else total_ms), total_ms
 
 
+def run_tts_benchmark(session: requests.Session) -> Dict[str, Any]:
+    """Benchmark Piper Neural TTS latency across 10 EN + 10 AR warm calls."""
+    for wlang, wtxt in [("en", "Hello from Jarvis."), ("ar", "مرحباً بك في جامعة MSA.")]:
+        session.post(f"{BASE_URL}/api/tts", json={"text": wtxt, "lang": wlang, "rate": 1.0}, timeout=25)
+
+    rows: List[Dict[str, Any]] = []
+    by_lang: Dict[str, List[Tuple[float, float]]] = {"en": [], "ar": []}
+    for lang, label, text in TTS_BENCH_SAMPLES:
+        delays: List[float] = []
+        audio_dur = 0.0
+        for _ in range(2):
+            t0 = time.perf_counter()
+            resp = session.post(f"{BASE_URL}/api/tts", json={"text": text, "lang": lang, "rate": 1.0}, timeout=30)
+            dt_ms = (time.perf_counter() - t0) * 1000.0
+            if resp.status_code == 200 and resp.content[:4] == b"RIFF":
+                with wave.open(io.BytesIO(resp.content), "rb") as wf:
+                    audio_dur = wf.getnframes() / float(wf.getframerate())
+                delays.append(dt_ms)
+                by_lang[lang].append((dt_ms, audio_dur))
+        avg_ms = statistics.mean(delays) if delays else 0.0
+        rtf = (avg_ms / 1000.0) / max(audio_dur, 0.001)
+        rows.append(
+            {
+                "label": label,
+                "lang": lang,
+                "chars": len(text),
+                "avg_delay_ms": round(avg_ms, 1),
+                "audio_duration_s": round(audio_dur, 2),
+                "rtf": round(rtf, 3),
+            }
+        )
+
+    def _agg(pairs: List[Tuple[float, float]]) -> Dict[str, float]:
+        ds = [p[0] for p in pairs]
+        durs = [p[1] for p in pairs]
+        rtfs = [(p[0] / 1000.0) / max(p[1], 0.001) for p in pairs]
+        return {
+            "runs": len(ds),
+            "avg_ms": round(statistics.mean(ds), 1) if ds else 0.0,
+            "median_ms": round(statistics.median(ds), 1) if ds else 0.0,
+            "min_ms": round(min(ds), 1) if ds else 0.0,
+            "max_ms": round(max(ds), 1) if ds else 0.0,
+            "avg_audio_s": round(statistics.mean(durs), 2) if durs else 0.0,
+            "avg_rtf": round(statistics.mean(rtfs), 3) if rtfs else 0.0,
+        }
+
+    return {
+        "rows": rows,
+        "english": _agg(by_lang["en"]),
+        "arabic": _agg(by_lang["ar"]),
+        "combined": _agg(by_lang["en"] + by_lang["ar"]),
+    }
+
+
+def _md_cell(text: str, max_len: int = 110) -> str:
+    clean = re.sub(r"\s+", " ", (text or "")).strip().replace("|", "\\|")
+    return (clean[: max_len - 1] + "…") if len(clean) > max_len else clean
+
+
+def save_reports(
+    health: Dict[str, Any],
+    qa_rows: List[Dict[str, Any]],
+    summary: Dict[str, Any],
+    tts_bench: Dict[str, Any],
+) -> Tuple[Path, Path]:
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    json_path = TESTS_DIR / "qa_benchmark_results.json"
+    md_path = TESTS_DIR / "QA_BENCHMARK_RESULTS.md"
+
+    payload = {
+        "generated_at": now_iso,
+        "model": OLLAMA_MODEL,
+        "health": health,
+        "summary": summary,
+        "tts_benchmark": tts_bench,
+        "qa_results": qa_rows,
+    }
+    json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    en_tts = tts_bench["english"]
+    ar_tts = tts_bench["arabic"]
+    cb_tts = tts_bench["combined"]
+
+    lines: List[str] = [
+        "# Jarvis Offline Edge AI Campus Assistant — Full Q&A & TTS Benchmark Results",
+        "",
+        f"- **Generated:** `{now_iso}`",
+        f"- **Local LLM:** `{OLLAMA_MODEL}` (Ollama Q4_K_M on GPU)",
+        f"- **Vector Store:** Persistent ChromaDB (`{health.get('rag', {}).get('indexed_vectors', 0)}` vectors via `{health.get('rag', {}).get('embedding_model', 'nomic-embed-text')}`)",
+        f"- **Offline Neural TTS:** Piper ONNX (`{health.get('tts', {}).get('english_voice')}` + `{health.get('tts', {}).get('arabic_voice')}`)",
+        "",
+        "## 1. Overall Summary",
+        "",
+        "| Metric | Result |",
+        "|---|---|",
+        f"| **Total Q&A Tests Passed** | **{summary['passed']} / {summary['total']} ({summary['pass_rate_pct']}%)** |",
+        f"| **Structured & Safety Gate TTFT** ({summary['structured_count']} tests) | **avg {summary['structured_avg_ms']} ms** (median {summary['structured_median_ms']} ms, max {summary['structured_max_ms']} ms) |",
+        f"| **Qwen 2.5 1.5B RAG TTFT** ({summary['llm_count']} tests) | **avg {summary['llm_avg_ms']} ms ({summary['llm_avg_ms']/1000:.2f} s)** (median {summary['llm_median_ms']} ms, max {summary['llm_max_ms']} ms) |",
+        f"| **English Piper TTS Delay** ({en_tts['runs']} warm calls) | **avg {en_tts['avg_ms']} ms ({en_tts['avg_ms']/1000:.2f} s)**, RTF {en_tts['avg_rtf']} |",
+        f"| **Arabic Piper TTS Delay** ({ar_tts['runs']} warm calls) | **avg {ar_tts['avg_ms']} ms ({ar_tts['avg_ms']/1000:.2f} s)**, RTF {ar_tts['avg_rtf']} |",
+        f"| **Combined TTS Delay** ({cb_tts['runs']} warm calls) | **avg {cb_tts['avg_ms']} ms ({cb_tts['avg_ms']/1000:.2f} s)**, min {cb_tts['min_ms']} ms, max {cb_tts['max_ms']} ms |",
+        "",
+        "## 2. Full 50-Case Bilingual Q&A Results Table",
+        "",
+        "| # | Status | Category | Lang | TTFT (ms) | Total (ms) | Mode | Question | Answer Preview |",
+        "|---:|---|---|---|---:|---:|---|---|---|",
+    ]
+    for r in qa_rows:
+        lines.append(
+            f"| {r['id']} | **{r['status']}** | {r['category']} | {r['lang'].upper()} | {r['ttft_ms']:.0f} | {r['total_ms']:.0f} | `{r['mode']}` | {_md_cell(r['question'], 65)} | {_md_cell(r['answer'], 110)} |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## 3. Text-to-Speech (Piper Neural TTS) Latency Benchmark (20 Warm Calls)",
+            "",
+            "| Voice (100% Offline) | Avg Delay | Median | Min | Max | Avg Audio Length | Real-Time Factor (RTF) |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+            f"| **English** (`en_US-lessac-medium`) | **{en_tts['avg_ms']/1000:.2f} s** ({en_tts['avg_ms']:.0f} ms) | {en_tts['median_ms']:.0f} ms | {en_tts['min_ms']:.0f} ms | {en_tts['max_ms']:.0f} ms | {en_tts['avg_audio_s']:.2f} s | {en_tts['avg_rtf']:.3f} |",
+            f"| **Arabic** (`ar_JO-kareem-medium`) | **{ar_tts['avg_ms']/1000:.2f} s** ({ar_tts['avg_ms']:.0f} ms) | {ar_tts['median_ms']:.0f} ms | {ar_tts['min_ms']:.0f} ms | {ar_tts['max_ms']:.0f} ms | {ar_tts['avg_audio_s']:.2f} s | {ar_tts['avg_rtf']:.3f} |",
+            f"| **Overall Combined** | **{cb_tts['avg_ms']/1000:.2f} s** ({cb_tts['avg_ms']:.0f} ms) | {cb_tts['median_ms']:.0f} ms | {cb_tts['min_ms']:.0f} ms | {cb_tts['max_ms']:.0f} ms | {cb_tts['avg_audio_s']:.2f} s | {cb_tts['avg_rtf']:.3f} |",
+            "",
+            "### Per-Prompt TTS Breakdown",
+            "",
+            "| Test Prompt | Lang | Chars | Avg TTS Delay (ms) | Audio Duration (s) | RTF |",
+            "|---|---|---:|---:|---:|---:|",
+        ]
+    )
+    for tr in tts_bench["rows"]:
+        lines.append(
+            f"| {tr['label']} | {tr['lang'].upper()} | {tr['chars']} | {tr['avg_delay_ms']:.0f} | {tr['audio_duration_s']:.2f} | {tr['rtf']:.3f} |"
+        )
+    lines.append("")
+    md_path.write_text("\n".join(lines), encoding="utf-8")
+    return md_path, json_path
+
+
 def main() -> int:
     s = requests.Session()
     s.trust_env = False
@@ -382,6 +536,7 @@ def main() -> int:
     passed = 0
     failed = 0
     failures: List[Tuple[QATestCase, dict, str]] = []
+    qa_rows: List[Dict[str, Any]] = []
     ttfts_instant: List[float] = []
     ttfts_llm: List[float] = []
     tts_delays_en: List[float] = []
@@ -402,6 +557,7 @@ def main() -> int:
                 ttfts_instant.append(ttft_ms)
 
             tts_note = ""
+            tts_ms_val: Optional[float] = None
             if tc.test_tts and res.get("answer"):
                 t_tts0 = time.perf_counter()
                 tts_resp = s.post(
@@ -414,6 +570,7 @@ def main() -> int:
                     ok = False
                     reason = f"{reason}; TTS HTTP {tts_resp.status_code}"
                 else:
+                    tts_ms_val = round(tts_ms, 1)
                     if tc.lang == "ar":
                         tts_delays_ar.append(tts_ms)
                     else:
@@ -427,6 +584,22 @@ def main() -> int:
                 failed += 1
                 failures.append((tc, res, reason))
 
+            qa_rows.append(
+                {
+                    "id": idx,
+                    "status": status,
+                    "category": tc.category,
+                    "lang": tc.lang,
+                    "question": tc.question,
+                    "mode": mode,
+                    "ttft_ms": round(ttft_ms, 1),
+                    "total_ms": round(total_ms, 1),
+                    "tts_ms": tts_ms_val,
+                    "reason": reason,
+                    "answer": res.get("answer") or "",
+                }
+            )
+
             short_mode = (mode[:30] + "..") if len(mode) > 32 else mode
             print(
                 f"{idx:>2} | {status:<4} | {tc.category:<17} | {tc.lang:<2} | {ttft_ms:>5.0f}ms | {total_ms:>5.0f}ms | {short_mode:<32} | {tc.question[:36]}{tts_note}"
@@ -434,19 +607,50 @@ def main() -> int:
         except Exception as exc:
             failed += 1
             failures.append((tc, {}, f"exception: {exc}"))
+            qa_rows.append(
+                {
+                    "id": idx,
+                    "status": "FAIL",
+                    "category": tc.category,
+                    "lang": tc.lang,
+                    "question": tc.question,
+                    "mode": "exception",
+                    "ttft_ms": 0.0,
+                    "total_ms": 0.0,
+                    "tts_ms": None,
+                    "reason": str(exc),
+                    "answer": "",
+                }
+            )
             print(f"{idx:>2} | FAIL | {tc.category:<17} | {tc.lang:<2} |     ERR |     ERR | {'exception':<32} | {tc.question[:36]}")
 
-    print("\n=== TEST SUMMARY ===")
+    print("\nRunning 20-call Piper Neural TTS latency benchmark...")
+    tts_bench = run_tts_benchmark(s)
+
     total = passed + failed
-    print(f"Passed: {passed}/{total} ({(passed / max(1, total)) * 100:.1f}%) | Failed: {failed}")
-    if ttfts_instant:
-        print(f"Structured / Safety TTFT ({len(ttfts_instant)} tests): avg={statistics.mean(ttfts_instant):.0f} ms | median={statistics.median(ttfts_instant):.0f} ms | max={max(ttfts_instant):.0f} ms")
-    if ttfts_llm:
-        print(f"Qwen 2.5 1.5B RAG TTFT   ({len(ttfts_llm)} tests): avg={statistics.mean(ttfts_llm):.0f} ms ({statistics.mean(ttfts_llm)/1000:.2f}s) | median={statistics.median(ttfts_llm):.0f} ms | max={max(ttfts_llm):.0f} ms")
-    if tts_delays_en:
-        print(f"English Piper TTS        ({len(tts_delays_en)} tests): avg={statistics.mean(tts_delays_en):.0f} ms ({statistics.mean(tts_delays_en)/1000:.2f}s)")
-    if tts_delays_ar:
-        print(f"Arabic Piper TTS         ({len(tts_delays_ar)} tests): avg={statistics.mean(tts_delays_ar):.0f} ms ({statistics.mean(tts_delays_ar)/1000:.2f}s)")
+    summary = {
+        "passed": passed,
+        "failed": failed,
+        "total": total,
+        "pass_rate_pct": round((passed / max(1, total)) * 100.0, 1),
+        "structured_count": len(ttfts_instant),
+        "structured_avg_ms": round(statistics.mean(ttfts_instant), 1) if ttfts_instant else 0.0,
+        "structured_median_ms": round(statistics.median(ttfts_instant), 1) if ttfts_instant else 0.0,
+        "structured_max_ms": round(max(ttfts_instant), 1) if ttfts_instant else 0.0,
+        "llm_count": len(ttfts_llm),
+        "llm_avg_ms": round(statistics.mean(ttfts_llm), 1) if ttfts_llm else 0.0,
+        "llm_median_ms": round(statistics.median(ttfts_llm), 1) if ttfts_llm else 0.0,
+        "llm_max_ms": round(max(ttfts_llm), 1) if ttfts_llm else 0.0,
+    }
+    md_path, json_path = save_reports(health, qa_rows, summary, tts_bench)
+
+    print("\n=== TEST SUMMARY ===")
+    print(f"Passed: {passed}/{total} ({summary['pass_rate_pct']}%) | Failed: {failed}")
+    print(f"Structured / Safety TTFT ({summary['structured_count']} tests): avg={summary['structured_avg_ms']:.0f} ms | median={summary['structured_median_ms']:.0f} ms | max={summary['structured_max_ms']:.0f} ms")
+    print(f"Qwen 2.5 1.5B RAG TTFT   ({summary['llm_count']} tests): avg={summary['llm_avg_ms']:.0f} ms ({summary['llm_avg_ms']/1000:.2f}s) | median={summary['llm_median_ms']:.0f} ms | max={summary['llm_max_ms']:.0f} ms")
+    print(f"TTS Benchmark (20 calls): EN avg={tts_bench['english']['avg_ms']:.0f} ms | AR avg={tts_bench['arabic']['avg_ms']:.0f} ms | Combined avg={tts_bench['combined']['avg_ms']:.0f} ms")
+    print(f"Saved Markdown report: {md_path}")
+    print(f"Saved JSON results:    {json_path}")
 
     if failures:
         print("\n=== FAILURE DETAILS ===")
