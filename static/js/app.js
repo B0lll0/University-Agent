@@ -390,7 +390,9 @@
     if (state.muted && !force) return;
     stopSpeaking();
     unlockAudioContext();
-    const isArabic = /[\u0600-\u06FF]{3,}/.test(text);
+    const arChars = (text.match(/[\u0600-\u06FF]/g) || []).length;
+    const enChars = (text.match(/[A-Za-z]/g) || []).length;
+    const isArabic = arChars >= 3 && arChars > enChars;
     const rate = els.ttsRate ? Number(els.ttsRate.value) || 1.0 : 1.0;
     // Always prefer local Piper neural TTS (/api/tts) for both Arabic (ar_JO-kareem) and English (en_US-lessac)
     const engine = els.ttsEngine ? els.ttsEngine.value : 'server';

@@ -110,6 +110,8 @@ def _prepare_speech_text(text: str, is_ar: bool) -> str:
         ]
         for pat, rep in replacements:
             t = re.sub(pat, rep, t, flags=re.IGNORECASE)
+        # Strip Latin-only parentheticals (e.g. "(Krispy Kreme)" after "كريسبي كريم") so Arabic Piper reads smoothly
+        t = re.sub(r"\([A-Za-z0-9\s\-&'.]+\)", "", t)
         # Keep spoken Arabic concise and natural (first ~480 chars up to sentence end)
         t = re.sub(r"\s+", " ", t).strip()
         if len(t) > 520:
@@ -152,8 +154,17 @@ def _prepare_speech_text(text: str, is_ar: bool) -> str:
 
 def synthesize_wav(text: str, lang: str = "en", rate: float = 1.0) -> Optional[bytes]:
     """Generate offline WAV audio bytes using Piper neural TTS (ar_JO-kareem / en_US-lessac) with fallback."""
-    is_ar = lang.lower().startswith("ar") or bool(re.search(r"[\u0600-\u06FF]{3,}", text or ""))
-    clean = _prepare_speech_text(text, is_ar=is_ar)
+    raw = text or ""
+    ar_chars = len(re.findall(r"[\u0600-\u06FF]", raw))
+    en_chars = len(re.findall(r"[A-Za-z]", raw))
+    # Decide language by dominant script (prevents a single parenthetical Arabic word from forcing Arabic voice on English text)
+    if ar_chars >= 3 and ar_chars > en_chars:
+        is_ar = True
+    elif en_chars >= 3 and en_chars > ar_chars:
+        is_ar = False
+    else:
+        is_ar = lang.lower().startswith("ar")
+    clean = _prepare_speech_text(raw, is_ar=is_ar)
     if not clean:
         return None
 

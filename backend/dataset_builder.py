@@ -537,7 +537,7 @@ FACILITY_ROUTES: List[Tuple[List[str], str, str]] = [
     ),
     (
         ["food court", "food", "restaurant", "restaurants", "cafeteria", "cafeterias", "cafe", "cafes", "coffee", "eat", "dining", "فود كورت", "كافتيريا", "كافتيريات", "مطاعم", "مطعم", "كافيه", "اكل", "قهوه"],
-        "MSA University Food Court restaurants and cafes:\n• Qadra (قدرة)\n• Krispy Kreme\n• Cinnabon\n• Cilantro\n• TBS (The Bakery Shop)\n• Batates & Zalabya\n• Abu Auf\n• Costa Coffee\n• Papa John's",
+        "MSA University Food Court restaurants and cafes:\n• Qadra\n• Krispy Kreme\n• Cinnabon\n• Cilantro\n• TBS (The Bakery Shop)\n• Batates & Zalabya\n• Abu Auf\n• Costa Coffee\n• Papa John's",
         "المطاعم والكافيهات الموجودة في فود كورت جامعة MSA:\n• قدرة (Qadra)\n• كريسبي كريم (Krispy Kreme)\n• سينابون (Cinnabon)\n• سيلانترو (Cilantro)\n• تي بي إس (TBS - The Bakery Shop)\n• بطاطس وزلابيا (Batates & Zalabya)\n• أبو عوف (Abu Auf)\n• كوستا كوفي (Costa Coffee)\n• بابا جونز (Papa John's)",
     ),
 ]
