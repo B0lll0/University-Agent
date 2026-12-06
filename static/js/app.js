@@ -4,10 +4,13 @@
 (() => {
   const MAX_FILE_BYTES = 20 * 1024 * 1024;
   const isStandaloneKiosk = document.body.getAttribute('data-kiosk-standalone') === 'true';
+  const isJarvisKiosk = document.body.getAttribute('data-jarvis-kiosk') === 'true';
 
   const state = {
     lang: localStorage.getItem('campus_lang') || 'en',
-    theme: localStorage.getItem('campus_theme') || 'dark',
+    theme: isJarvisKiosk
+      ? (localStorage.getItem('jarvis_theme') || 'light')
+      : (localStorage.getItem('campus_theme') || 'dark'),
     queuedFiles: [],
     sources: [],
     chunks: [],
@@ -16,11 +19,13 @@
     editingId: null,
     lastAnswer: '',
     pendingTarget: '',
-    muted: localStorage.getItem('campus_muted') === 'true',
+    muted: isJarvisKiosk ? false : localStorage.getItem('campus_muted') === 'true',
     avatarState: 'idle',
     listening: false,
     recognition: null,
     activeAudio: null,
+    audioCtx: null,
+    lipSyncRaf: null,
   };
 
   const els = {
@@ -140,7 +145,7 @@
   function applyTheme(theme) {
     state.theme = theme === 'light' ? 'light' : 'dark';
     els.html.setAttribute('data-theme', state.theme);
-    localStorage.setItem('campus_theme', state.theme);
+    localStorage.setItem(isJarvisKiosk ? 'jarvis_theme' : 'campus_theme', state.theme);
     const t = dict();
     if (els.themeSun && els.themeMoon && els.themeToggleLabel) {
       if (state.theme === 'dark') {
@@ -245,8 +250,81 @@
     }
   }
 
-  /* ---------- Dual-Layer Text-to-Speech (Browser Voices + Offline Flask WAV) ---------- */
+  /* ---------- Dual-Layer Text-to-Speech (Piper Neural WAV + Real Lip-Sync) ---------- */
+  function unlockAudioContext() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!state.audioCtx) state.audioCtx = new AC();
+      if (state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume().catch(() => {});
+      }
+      return state.audioCtx;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function stopLipSync() {
+    if (state.lipSyncRaf) {
+      cancelAnimationFrame(state.lipSyncRaf);
+      state.lipSyncRaf = null;
+    }
+    const mouthEl = document.getElementById('jarvis-mouth-open');
+    if (mouthEl) {
+      mouthEl.setAttribute('ry', '3.5');
+    }
+  }
+
+  function startLipSyncFromAudio(audioEl) {
+    stopLipSync();
+    const mouthEl = document.getElementById('jarvis-mouth-open');
+    if (!mouthEl) return;
+    const ctx = unlockAudioContext();
+    if (!ctx) return;
+    try {
+      const src = ctx.createMediaElementSource(audioEl);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!state.activeAudio || state.activeAudio.paused || state.activeAudio.ended) {
+          stopLipSync();
+          return;
+        }
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        const ry = Math.min(12.5, Math.max(3.2, 3.2 + rms * 34));
+        mouthEl.setAttribute('ry', ry.toFixed(1));
+        state.lipSyncRaf = requestAnimationFrame(tick);
+      };
+      state.lipSyncRaf = requestAnimationFrame(tick);
+    } catch (_err) {
+      // Fallback gentle pulse if MediaElementSource cannot attach
+      let phase = 0;
+      const tickFallback = () => {
+        if (!state.activeAudio || state.activeAudio.paused || state.activeAudio.ended) {
+          stopLipSync();
+          return;
+        }
+        phase += 0.28;
+        const ry = 4.2 + Math.abs(Math.sin(phase)) * 6.5;
+        mouthEl.setAttribute('ry', ry.toFixed(1));
+        state.lipSyncRaf = requestAnimationFrame(tickFallback);
+      };
+      state.lipSyncRaf = requestAnimationFrame(tickFallback);
+    }
+  }
+
   function stopSpeaking() {
+    stopLipSync();
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -283,20 +361,25 @@
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
+      audio.crossOrigin = 'anonymous';
       state.activeAudio = audio;
       audio.onended = () => {
+        stopLipSync();
         URL.revokeObjectURL(url);
         state.activeAudio = null;
         setAvatarState('idle');
       };
       audio.onerror = () => {
+        stopLipSync();
         URL.revokeObjectURL(url);
         state.activeAudio = null;
         setAvatarState('idle');
       };
+      startLipSyncFromAudio(audio);
       await audio.play();
       return true;
     } catch (_err) {
+      stopLipSync();
       setAvatarState('idle');
       return false;
     }
@@ -306,11 +389,13 @@
     if (!text) return;
     if (state.muted && !force) return;
     stopSpeaking();
-    const isArabic = /[\u0600-\u06FF]/.test(text);
+    unlockAudioContext();
+    const isArabic = /[\u0600-\u06FF]{3,}/.test(text);
     const rate = els.ttsRate ? Number(els.ttsRate.value) || 1.0 : 1.0;
-    const engine = els.ttsEngine ? els.ttsEngine.value : 'browser';
+    // Always prefer local Piper neural TTS (/api/tts) for both Arabic (ar_JO-kareem) and English (en_US-lessac)
+    const engine = els.ttsEngine ? els.ttsEngine.value : 'server';
 
-    if (engine === 'server') {
+    if (engine === 'server' || isArabic) {
       const ok = await playServerTtsWav(text, isArabic, rate);
       if (ok) return;
     }
@@ -327,8 +412,6 @@
       utter.onerror = () => setAvatarState('idle');
       setAvatarState('speaking');
       window.speechSynthesis.speak(utter);
-    } else {
-      await playServerTtsWav(text, isArabic, rate);
     }
   }
 
@@ -400,14 +483,25 @@
     row.className = `chat-bubble-row ${role === 'student' ? 'is-student' : ''}`;
     const avatarIconHtml =
       role === 'avatar'
-        ? `<span class="chat-bubble-avatar" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 220 220" fill="none">
-              <rect x="34" y="44" width="152" height="132" rx="40" fill="var(--bg-elevated)" stroke="currentColor" stroke-width="12"/>
-              <circle cx="86" cy="100" r="13" fill="currentColor"/>
-              <circle cx="134" cy="100" r="13" fill="currentColor"/>
-              <path d="M86 136C96 146 124 146 134 136" stroke="currentColor" stroke-width="12" stroke-linecap="round"/>
-            </svg>
-          </span>`
+        ? isJarvisKiosk
+          ? `<span class="chat-bubble-avatar jarvis-mini-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="40 20 160 210" fill="none">
+                <rect x="48" y="74" width="144" height="122" rx="54" fill="#F4F1EA" stroke="#C9D6E2" stroke-width="6"/>
+                <rect x="66" y="96" width="108" height="78" rx="36" fill="#042B49"/>
+                <ellipse cx="98" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+                <ellipse cx="142" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+                <path d="M108 154C114 160 126 160 132 154" stroke="#FFB606" stroke-width="7" stroke-linecap="round"/>
+                <path d="M120 36L182 58L120 80L58 58Z" fill="#021B2E"/>
+              </svg>
+            </span>`
+          : `<span class="chat-bubble-avatar" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 220 220" fill="none">
+                <rect x="34" y="44" width="152" height="132" rx="40" fill="var(--bg-elevated)" stroke="currentColor" stroke-width="12"/>
+                <circle cx="86" cy="100" r="13" fill="currentColor"/>
+                <circle cx="134" cy="100" r="13" fill="currentColor"/>
+                <path d="M86 136C96 146 124 146 134 136" stroke="currentColor" stroke-width="12" stroke-linecap="round"/>
+              </svg>
+            </span>`
         : '';
 
     row.innerHTML = `
@@ -423,11 +517,13 @@
     `;
     els.avatarChatFeed.appendChild(row);
     els.avatarChatFeed.scrollTop = els.avatarChatFeed.scrollHeight;
+    return row;
   }
 
   async function askAvatar(question, explicitGate = '', explicitTarget = '') {
     const cleanQ = (question || '').trim();
     if (!cleanQ) return;
+    unlockAudioContext();
     stopSpeaking();
     appendChatBubble('student', cleanQ);
     setAvatarState('thinking');
@@ -436,12 +532,15 @@
     }
 
     const targetToSend = explicitTarget || state.pendingTarget || '';
+    let streamingRow = null;
+    let streamingTextEl = null;
+    let streamedAccum = '';
 
     try {
-      const edgeModel = document.body.getAttribute('data-edge-model') || '';
+      const edgeModel = document.body.getAttribute('data-edge-model') || 'qwen2.5:1.5b-instruct-q4_K_M';
       const selectedModel = els.ollamaModel ? els.ollamaModel.value : edgeModel;
       const useOllama = selectedModel !== 'rag_only';
-      const res = await fetch('/api/ask', {
+      const res = await fetch('/api/ask-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -452,10 +551,53 @@
           pending_target: targetToSend,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok || !res.body) {
         setAvatarState('idle');
-        appendChatBubble('avatar', data.error || 'Could not process this question.');
+        appendChatBubble('avatar', 'Could not process this question.');
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let pendingBuf = '';
+      let data = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        pendingBuf += decoder.decode(value, { stream: true });
+        const lines = pendingBuf.split('\n');
+        pendingBuf = lines.pop() || '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+          let evt = null;
+          try { evt = JSON.parse(line); } catch (_e) { continue; }
+          if (evt.type === 'token' && evt.text) {
+            streamedAccum += evt.text;
+            if (!streamingRow) {
+              streamingRow = appendChatBubble('avatar', streamedAccum);
+              streamingTextEl = streamingRow ? streamingRow.querySelector('p.body-5') : null;
+              if (evt.ttft_ms && els.avatarLatencyBadge) {
+                els.avatarLatencyBadge.textContent = `${(evt.ttft_ms / 1000).toFixed(2)} s · Qwen 2.5`;
+              }
+            } else if (streamingTextEl) {
+              streamingTextEl.textContent = streamedAccum;
+              if (els.avatarChatFeed) els.avatarChatFeed.scrollTop = els.avatarChatFeed.scrollHeight;
+            }
+          } else if (evt.type === 'done') {
+            data = evt;
+          }
+        }
+      }
+
+      if (streamingRow && streamingRow.parentNode) {
+        streamingRow.parentNode.removeChild(streamingRow);
+      }
+
+      if (!data) {
+        setAvatarState('idle');
+        appendChatBubble('avatar', 'Could not process this question.');
         return;
       }
 
@@ -482,8 +624,11 @@
       }
       appendChatBubble('avatar', answer, data.matches || [], data.gate_options || [], data.rag_trace || null, followups);
 
+      const latencySec = (Number(data.latency_ms || 0) / 1000).toFixed(2);
       if (els.avatarLatencyBadge) {
-        els.avatarLatencyBadge.textContent = `${data.latency_ms} ms · ${data.mode}`;
+        els.avatarLatencyBadge.textContent = isJarvisKiosk
+          ? `${latencySec} s · Qwen 2.5`
+          : `${data.latency_ms} ms · ${data.mode}`;
       }
       if (els.avatarSpeakBtn) {
         els.avatarSpeakBtn.disabled = !answer;
@@ -505,9 +650,28 @@
         setAvatarState('idle');
       }
     } catch (_err) {
+      if (streamingRow && streamingRow.parentNode) {
+        streamingRow.parentNode.removeChild(streamingRow);
+      }
       setAvatarState('idle');
       appendChatBubble('avatar', 'Could not reach the local Flask server. Verify app.py is running.');
     }
+  }
+
+  /* ---------- Jarvis Eye Tracking (follows cursor/finger like the presentation) ---------- */
+  if (isJarvisKiosk) {
+    document.addEventListener('pointermove', (evt) => {
+      if (state.avatarState === 'thinking') return;
+      const eyesEl = document.getElementById('jarvis-eyes-track');
+      const stageEl = els.avatarStage;
+      if (!eyesEl || !stageEl) return;
+      const rect = stageEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = Math.max(-1, Math.min(1, (evt.clientX - cx) / 360));
+      const dy = Math.max(-1, Math.min(1, (evt.clientY - cy) / 260));
+      eyesEl.style.transform = `translate(${(dx * 5).toFixed(1)}px, ${(dy * 3.5).toFixed(1)}px)`;
+    });
   }
 
   /* ---------- Voice-to-Text (Speech Recognition) ---------- */

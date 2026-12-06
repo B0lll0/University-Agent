@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
 
-from flask import Flask, Response, jsonify, render_template, request
+# Ensure local Ollama/ChromaDB loopback calls never route through system HTTP proxies
+os.environ["NO_PROXY"] = "127.0.0.1,localhost"
+os.environ["no_proxy"] = "127.0.0.1,localhost"
+os.environ.pop("HTTP_PROXY", None)
+os.environ.pop("HTTPS_PROXY", None)
+os.environ.pop("http_proxy", None)
+os.environ.pop("https_proxy", None)
+
+from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 from werkzeug.utils import secure_filename
 
 from backend.dataset_builder import (
@@ -24,10 +33,11 @@ from backend.dataset_builder import (
     extract_qa_pairs,
     ingest_into_local_chroma,
     query_local_rag,
+    stream_local_rag,
 )
 from backend.parsers import ALLOWED_EXTENSIONS, clean_text, detect_language, parse_uploaded_file
-from backend.rag_engine import EdgeRAGEngine
-from backend.tts_engine import get_tts_capabilities, synthesize_wav
+from backend.rag_engine import EdgeRAGEngine, warmup_ollama
+from backend.tts_engine import get_tts_capabilities, preload_piper_voices, synthesize_wav
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -44,6 +54,21 @@ app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 
 ASSET_VERSION = str(int(datetime.now(timezone.utc).timestamp()))
 RAG_ENGINE = EdgeRAGEngine(CHROMA_DIR)
+
+
+def _background_warmup() -> None:
+    """Warm-load Qwen 2.5 1.5B, nomic-embed-text, and Piper Arabic/English neural voices in background."""
+    try:
+        preload_piper_voices()
+    except Exception:
+        pass
+    try:
+        warmup_ollama()
+    except Exception:
+        pass
+
+
+threading.Thread(target=_background_warmup, daemon=True).start()
 
 
 @app.after_request
@@ -480,6 +505,40 @@ def api_ask() -> tuple[Response, int]:
         rag_engine=RAG_ENGINE,
     )
     return jsonify(result), 200
+
+
+@app.route("/api/ask-stream", methods=["POST"])
+def api_ask_stream() -> Response:
+    body = request.get_json(silent=True) or {}
+    question = clean_text(str(body.get("question", "")))
+    if not question:
+        return jsonify({"error": "Type or speak a student question first."}), 400
+
+    use_ollama = bool(body.get("use_ollama", True))
+    ollama_model = clean_text(str(body.get("ollama_model", "")))
+    entry_gate = clean_text(str(body.get("entry_gate", "")))
+    pending_target = clean_text(str(body.get("pending_target", "")))
+    store = load_store()
+
+    def _generate():
+        for evt in stream_local_rag(
+            question=question,
+            chunks=store.get("chunks", []),
+            qa_pairs=store.get("qa_pairs", []),
+            top_k=3,
+            use_ollama=use_ollama,
+            ollama_model=ollama_model,
+            entry_gate=entry_gate,
+            pending_target=pending_target,
+            rag_engine=RAG_ENGINE,
+        ):
+            yield json.dumps(evt, ensure_ascii=False) + "\n"
+
+    return Response(
+        stream_with_context(_generate()),
+        mimetype="application/x-ndjson; charset=utf-8",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 if __name__ == "__main__":

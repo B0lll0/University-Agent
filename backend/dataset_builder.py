@@ -1785,7 +1785,7 @@ def query_local_rag(
     qa_pairs: List[Dict[str, Any]],
     top_k: int = 3,
     use_ollama: bool = False,
-    ollama_model: str = "phi3:mini",
+    ollama_model: str = "qwen2.5:1.5b-instruct-q4_K_M",
     entry_gate: str = "",
     pending_target: str = "",
     rag_engine: Any = None,
@@ -1793,15 +1793,16 @@ def query_local_rag(
     """Run real Vector RAG (ChromaDB embeddings + retrieval + augmented generation) with interactive MSA dialogs."""
     start = time.perf_counter()
 
-    # Stage 1: Real Vector Retrieval from ChromaDB (or local cosine vector index)
+    rag_status: Dict[str, Any] = (
+        rag_engine.status
+        if rag_engine is not None
+        else {
+            "vector_db": "Local Cosine Vector Store",
+            "embedding_model": "Bilingual Hybrid Vector (384d)",
+            "indexed_vectors": len(chunks) + len(qa_pairs),
+        }
+    )
     retrieved_vectors: List[Dict[str, Any]] = []
-    rag_status: Dict[str, Any] = {
-        "vector_db": "Local Cosine Vector Store",
-        "embedding_model": "Bilingual Hybrid Vector (384d)",
-        "indexed_vectors": len(chunks) + len(qa_pairs),
-    }
-    if rag_engine is not None and (chunks or qa_pairs):
-        retrieved_vectors, rag_status = rag_engine.retrieve(question, chunks, qa_pairs, top_k=max(top_k, 5))
 
     def _build_rag_trace(generator_label: str, fallback_matches: List[Dict[str, Any]]) -> Dict[str, Any]:
         trace_chunks = [
@@ -1934,7 +1935,9 @@ def query_local_rag(
             "suggested_questions": [],
         }
 
-    # Stage 2: Vector RAG Generation (ChromaDB retrieved chunks -> Ollama LLM or Grounded Synthesis)
+    # Stage 1 + 2: Real Vector Retrieval from ChromaDB -> Ollama LLM or Grounded Synthesis
+    if rag_engine is not None and (chunks or qa_pairs):
+        retrieved_vectors, rag_status = rag_engine.retrieve(question, chunks, qa_pairs, top_k=max(top_k, 5))
     if rag_engine is not None and retrieved_vectors:
         answer, gen_mode = rag_engine.generate_augmented_answer(
             question=question,
@@ -1961,7 +1964,7 @@ def query_local_rag(
             }
             for item in retrieved_vectors[:top_k]
         ]
-        gen_label = f"Ollama {ollama_model} (RAG)" if "ollama" in gen_mode else "ChromaDB Grounded RAG Synthesizer"
+        gen_label = f"Ollama {ollama_model or 'qwen2.5:1.5b'} (RAG)" if "ollama" in gen_mode else "ChromaDB Grounded RAG Synthesizer"
         return {
             "answer": answer,
             "matches": formatted_matches,
@@ -2132,6 +2135,145 @@ def check_chroma_status(chroma_url: str = "http://127.0.0.1:8000") -> Dict[str, 
     except Exception:
         pass
     return {"available": False, "mode": "export_ready"}
+
+
+def stream_local_rag(
+    question: str,
+    chunks: List[Dict[str, Any]],
+    qa_pairs: List[Dict[str, Any]],
+    top_k: int = 3,
+    use_ollama: bool = True,
+    ollama_model: str = "qwen2.5:1.5b-instruct-q4_K_M",
+    entry_gate: str = "",
+    pending_target: str = "",
+    rag_engine: Any = None,
+):
+    """Streaming RAG generator yielding NDJSON event dicts for <2s time-to-first-token on /edge."""
+    start = time.perf_counter()
+    is_ar_q = detect_language(question) == "ar"
+    rag_status: Dict[str, Any] = (
+        rag_engine.status
+        if rag_engine is not None
+        else {
+            "vector_db": "Local Cosine Vector Store",
+            "embedding_model": "Bilingual Hybrid Vector (384d)",
+            "indexed_vectors": len(chunks) + len(qa_pairs),
+        }
+    )
+
+    # 1. Instant structured campus flows (<50 ms) — reuse query_local_rag without touching Ollama
+    if pending_target == "GUIDE_STUDENT_AFFAIRS":
+        res = query_local_rag(question, chunks, qa_pairs, top_k=top_k, use_ollama=False, entry_gate=entry_gate, pending_target=pending_target, rag_engine=rag_engine)
+        yield {"type": "done", **res}
+        return
+
+    for resolver, label in (
+        (lambda: resolve_msa_faculty_faq(question, pending_target=pending_target), "RAG + Faculty-Specific MSA FAQ"),
+        (lambda: resolve_msa_tuition_fees(question, pending_target=pending_target), "RAG + Official MSA Tuition Table (2026/2027)"),
+        (lambda: resolve_msa_faculties(question, pending_target=pending_target), "RAG + Interactive Faculty Dialog"),
+        (lambda: resolve_msa_room_or_location(question, chunks, entry_gate=entry_gate, pending_target=pending_target), "RAG + MSA Campus Gate Locator"),
+    ):
+        hit = resolver()
+        if hit:
+            hit["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
+            hit["rag_trace"] = {
+                "vector_db": rag_status.get("vector_db", "ChromaDB (Persistent)"),
+                "embedding_model": rag_status.get("embedding_model", "nomic-embed-text (Ollama)"),
+                "indexed_vectors": rag_status.get("indexed_vectors", len(chunks) + len(qa_pairs)),
+                "generator": label,
+                "retrieved_chunks": [
+                    {
+                        "id": m["id"],
+                        "source_file": m["source_file"],
+                        "heading": m["title"],
+                        "similarity": m.get("confidence", 0.99),
+                        "excerpt": m.get("excerpt", "")[:180],
+                    }
+                    for m in hit.get("matches", [])[:top_k]
+                ],
+            }
+            if not hit.get("needs_gate") and not hit.get("gate_options"):
+                hit["suggested_questions"] = build_contextual_followups(question, hit["answer"], hit["mode"], is_ar_q)
+            else:
+                hit["suggested_questions"] = []
+            yield {"type": "done", **hit}
+            return
+
+    if not chunks and not qa_pairs:
+        yield {
+            "type": "done",
+            "answer": "No course or faculty documents are indexed yet.",
+            "matches": [],
+            "latency_ms": round((time.perf_counter() - start) * 1000, 1),
+            "mode": "empty",
+            "suggested_questions": [],
+        }
+        return
+
+    # 2. Vector Retrieval from ChromaDB + Streaming Ollama Generation (<2s TTFT)
+    retrieved_vectors, rag_status = rag_engine.retrieve(question, chunks, qa_pairs, top_k=max(top_k, 5))
+    formatted_matches = [
+        {
+            "id": item["id"],
+            "kind": item["kind"],
+            "title": item["title"],
+            "excerpt": item["display_text"][:260],
+            "source_file": item["source_file"],
+            "course": item["course"],
+            "confidence": item["confidence"],
+        }
+        for item in retrieved_vectors[:top_k]
+    ]
+    trace_base = {
+        "vector_db": rag_status.get("vector_db", "ChromaDB (Persistent)"),
+        "embedding_model": rag_status.get("embedding_model", "nomic-embed-text (Ollama)"),
+        "indexed_vectors": rag_status.get("indexed_vectors", len(chunks) + len(qa_pairs)),
+        "retrieved_chunks": [
+            {
+                "id": item["id"],
+                "source_file": item["source_file"],
+                "heading": item["title"],
+                "similarity": round(item.get("vector_similarity", item.get("confidence", 0.0)), 2),
+                "excerpt": item["display_text"][:180],
+            }
+            for item in retrieved_vectors[:top_k]
+        ],
+    }
+
+    first_token_ms: Optional[float] = None
+    for event_kind, text_piece, gen_mode in rag_engine.stream_augmented_answer(
+        question=question,
+        retrieved=retrieved_vectors,
+        use_ollama=use_ollama,
+        ollama_model=ollama_model,
+    ):
+        if event_kind == "token":
+            if first_token_ms is None:
+                first_token_ms = round((time.perf_counter() - start) * 1000, 1)
+            yield {"type": "token", "text": text_piece, "ttft_ms": first_token_ms}
+        elif event_kind == "not_found":
+            refusal = _build_not_in_records_response(
+                question,
+                is_ar_q,
+                {**trace_base, "generator": "Anti-Hallucination Guardrail (Not in Records)", "retrieved_chunks": []},
+                round((time.perf_counter() - start) * 1000, 1),
+            )
+            yield {"type": "done", **refusal}
+            return
+        elif event_kind == "done":
+            total_ms = round((time.perf_counter() - start) * 1000, 1)
+            gen_label = f"Ollama {ollama_model or 'qwen2.5:1.5b'} (RAG)" if "ollama" in gen_mode else "ChromaDB Grounded RAG"
+            yield {
+                "type": "done",
+                "answer": text_piece,
+                "matches": formatted_matches,
+                "latency_ms": first_token_ms if first_token_ms is not None else total_ms,
+                "total_ms": total_ms,
+                "mode": gen_mode,
+                "rag_trace": {**trace_base, "generator": gen_label},
+                "suggested_questions": build_contextual_followups(question, text_piece, gen_mode, is_ar_q),
+            }
+            return
 
 
 def build_chromadb_payload(chunks: List[Dict[str, Any]]) -> Dict[str, Any]:

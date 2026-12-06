@@ -132,8 +132,9 @@
           <div class="field field-full">
             <label for="ollama-model" class="caption-3 text-muted" data-i18n="labelLlmModel">Offline AI brain (Ollama + ChromaDB)</label>
             <select id="ollama-model" class="input-control caption-2 font-mono">
-              <option value="phi3:3.8b-mini-4k-instruct-q4_K_M" selected>Ollama · phi3:3.8b mini Q4_K_M</option>
-              <option value="llama3.2:1b-instruct-q4_K_M">Ollama · llama3.2:1b Q4_K_M (fast)</option>
+              <option value="qwen2.5:1.5b-instruct-q4_K_M" selected>Ollama · qwen2.5:1.5b Q4_K_M (best AR/EN)</option>
+              <option value="llama3.2:1b-instruct-q4_K_M">Ollama · llama3.2:1b Q4_K_M (fast EN)</option>
+              <option value="phi3:3.8b-mini-4k-instruct-q4_K_M">Ollama · phi3:3.8b mini Q4_K_M</option>
               <option value="rag_only">ChromaDB RAG only (instant)</option>
             </select>
           </div>
@@ -148,8 +149,8 @@
           <div class="field">
             <label for="tts-engine" class="caption-3 text-muted" data-i18n="labelTtsEngine">Speech output</label>
             <select id="tts-engine" class="input-control caption-2">
-              <option value="browser" data-i18n="optTtsBrowser">Browser voices (fast)</option>
-              <option value="server" data-i18n="optTtsServer">Local server WAV</option>
+              <option value="server" selected data-i18n="optTtsServer">Piper neural voices (AR + EN)</option>
+              <option value="browser" data-i18n="optTtsBrowser">Browser voices</option>
             </select>
           </div>
           <div class="field">

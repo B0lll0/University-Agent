@@ -1730,6 +1730,278 @@ textarea {
   }
 }
 
+/* ==========================================================================
+   Jarvis MSA Theme & Avatar Animations (matches Meet Jarvis presentation)
+   ========================================================================== */
+[data-theme="light"] .jarvis-kiosk-body,
+.jarvis-kiosk-body {
+  --bg-page: #FFFFFF;
+  --bg-elevated: #F1F5F8;
+  --bg-card: #F1F5F8;
+  --bg-nested: #E3EBF1;
+  --bg-active: #D4E2EC;
+  --text-primary: #0B2236;
+  --text-secondary: #3C556B;
+  --text-muted: #4C657B;
+  --border-subtle: #CCD8E2;
+  --border-strong: #9FB5C7;
+  --btn-primary-bg: #549648;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-hover: #3F7F35;
+  --btn-secondary-bg: #FFFFFF;
+  --btn-secondary-text: #042B49;
+  --btn-secondary-hover: #E3EBF1;
+  --status-ok: #549648;
+  --status-warn: #B57F00;
+  --jarvis-navy: #042B49;
+  --jarvis-green: #549648;
+  --jarvis-gold: #FFB606;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .jarvis-kiosk-body {
+  --bg-page: #021B2E;
+  --bg-elevated: #042B49;
+  --bg-card: #042B49;
+  --bg-nested: #0C4068;
+  --bg-active: #145382;
+  --text-primary: #F3F7FA;
+  --text-secondary: #B9CBDA;
+  --text-muted: #98B2C7;
+  --border-subtle: #1A5584;
+  --border-strong: #2C6FA4;
+  --btn-primary-bg: #549648;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-hover: #62AA55;
+  --btn-secondary-bg: #0C4068;
+  --btn-secondary-text: #F3F7FA;
+  --btn-secondary-hover: #145382;
+  --status-ok: #8ACB7C;
+  --status-warn: #FFB606;
+  --jarvis-navy: #021B2E;
+  --jarvis-green: #8ACB7C;
+  --jarvis-gold: #FFB606;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+}
+
+.jarvis-nav {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.jarvis-latency-pill {
+  border-color: var(--jarvis-green);
+  color: var(--jarvis-green);
+  background-color: var(--bg-nested);
+}
+
+.jarvis-avatar-top {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.jarvis-chat-window {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.jarvis-chat-feed {
+  background-color: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+}
+
+.jarvis-kiosk-body .chat-bubble.is-avatar {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.jarvis-kiosk-body .chat-bubble.is-student {
+  background-color: #042B49;
+  color: #FFFFFF;
+  border: 1px solid #042B49;
+}
+
+[data-theme="dark"] .jarvis-kiosk-body .chat-bubble.is-student {
+  background-color: #0C4068;
+  border-color: #2C6FA4;
+}
+
+.jarvis-kiosk-body .chat-bubble.is-student .text-muted {
+  color: #B9CBDA;
+}
+
+.jarvis-kiosk-body .quick-prompt-btn:hover,
+.jarvis-kiosk-body .followup-btn:hover:not(:disabled) {
+  border-color: #549648;
+  background-color: var(--bg-active);
+}
+
+.jarvis-mini-icon {
+  background-color: #042B49;
+  border-color: #549648;
+  padding: 2px;
+}
+
+.jarvis-figure-wrap {
+  width: 122px;
+  height: 122px;
+  position: relative;
+}
+
+.jarvis-svg {
+  width: 112px;
+  height: 112px;
+  position: relative;
+  z-index: 2;
+}
+
+.jarvis-ring {
+  border-color: rgba(84, 150, 72, 0.35);
+}
+
+.jarvis-float {
+  animation: jarvisFloat 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+  transform-box: fill-box;
+}
+
+.jarvis-blink {
+  animation: jarvisBlink 5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.jarvis-eyes-track {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jarvis-tassel {
+  animation: jarvisSway 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+  transform-box: fill-box;
+  transform-origin: 0 0;
+}
+
+.jarvis-cap {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jarvis-ear {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jarvis-mouth-open {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 120ms ease;
+}
+
+.jarvis-orbit-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.jarvis-orbit-1 {
+  background-color: #FFB606;
+  top: 8px;
+  left: 50%;
+}
+
+.jarvis-orbit-2 {
+  background-color: #549648;
+  bottom: 8px;
+  left: 50%;
+}
+
+/* Jarvis Listening State: Green ear pads & rings pulse */
+.jarvis-avatar-top[data-avatar-state="listening"] .jarvis-ring {
+  border-color: #549648;
+  opacity: 0.9;
+  animation: avatarPulseRing 1300ms var(--ease-base) infinite;
+}
+
+.jarvis-avatar-top[data-avatar-state="listening"] .jarvis-ear {
+  transform: scale(1.16);
+}
+
+/* Jarvis Thinking State: Looks up, cap tilts, orbiting dots */
+.jarvis-avatar-top[data-avatar-state="thinking"] .jarvis-cap {
+  transform: rotate(-6deg) translateY(-2px);
+}
+
+.jarvis-avatar-top[data-avatar-state="thinking"] .jarvis-eyes-track {
+  transform: translate(0px, -5px);
+}
+
+.jarvis-avatar-top[data-avatar-state="thinking"] .jarvis-orbit-dot {
+  opacity: 1;
+  animation: jarvisOrbit 1400ms linear infinite;
+}
+
+.jarvis-avatar-top[data-avatar-state="thinking"] .jarvis-orbit-2 {
+  animation-delay: -700ms;
+}
+
+/* Jarvis Speaking State: Gold real lip-sync mouth opens & closes with Piper audio */
+.jarvis-avatar-top[data-avatar-state="speaking"] .jarvis-ring {
+  border-color: #FFB606;
+  animation: avatarPulseRing 1500ms var(--ease-base) infinite;
+}
+
+.jarvis-avatar-top[data-avatar-state="speaking"] .jarvis-mouth-smile {
+  opacity: 0;
+}
+
+.jarvis-avatar-top[data-avatar-state="speaking"] .jarvis-mouth-open {
+  opacity: 1;
+}
+
+@keyframes jarvisFloat {
+  from { transform: translateY(0px); }
+  to { transform: translateY(-6px); }
+}
+
+@keyframes jarvisBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes jarvisSway {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(9deg); }
+}
+
+@keyframes jarvisOrbit {
+  from { transform: rotate(0deg) translateX(52px) rotate(0deg); }
+  to { transform: rotate(360deg) translateX(52px) rotate(-360deg); }
+}
+
+@media (max-width: 640px) {
+  .jarvis-latency-pill {
+    display: none;
+  }
+
+  .jarvis-figure-wrap {
+    width: 92px;
+    height: 92px;
+  }
+
+  .jarvis-svg {
+    width: 84px;
+    height: 84px;
+  }
+}
+
 /* Hidden helper */
 .is-hidden {
   display: none !important;

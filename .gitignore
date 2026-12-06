@@ -6,8 +6,9 @@ __pycache__/
 *$py.class
 *.egg-info/
 
-# Local binary ChromaDB vector store (auto-rebuilt from data/dataset_store.json on startup)
+# Local binary ChromaDB vector store & Piper ONNX voice models
 data/chroma_db/
+data/piper_voices/
 
 # OS & editor artifacts
 .DS_Store

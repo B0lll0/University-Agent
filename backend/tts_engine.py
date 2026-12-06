@@ -1,54 +1,202 @@
-"""Offline Text-to-Speech synthesizer for local workstation and Raspberry Pi.
+"""Offline Neural Text-to-Speech synthesizer (Piper ONNX + Windows SAPI / espeak fallback).
 
-Supports:
-- Windows built-in SAPI via PowerShell System.Speech (zero external dependencies)
-- Linux / Raspberry Pi: piper or espeak-ng when installed
-Returns WAV bytes for local audio playback when browser SpeechSynthesis is unavailable
-or when offline server TTS is explicitly selected.
+Prioritizes local Piper neural ONNX voices for natural Arabic (`ar_JO-kareem-medium`)
+and English (`en_US-lessac-medium`) speech with zero internet required and zero
+letter-by-letter pronunciation glitches.
 """
 
 from __future__ import annotations
 
+import io
 import os
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import wave
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
+
+VOICES_DIR = Path(__file__).resolve().parent.parent / "data" / "piper_voices"
+_VOICE_CACHE: Dict[str, Any] = {}
+_VOICE_LOCK = threading.Lock()
+
+
+def _find_piper_model(lang: str) -> Optional[Path]:
+    if not VOICES_DIR.exists():
+        return None
+    is_ar = lang.lower().startswith("ar")
+    patterns = ("ar_*.onnx", "*kareem*.onnx") if is_ar else ("en_*.onnx", "*lessac*.onnx")
+    for pat in patterns:
+        matches = sorted(VOICES_DIR.glob(pat))
+        if matches:
+            return matches[0]
+    return None
+
+
+def _load_piper_voice(lang: str) -> Optional[Any]:
+    key = "ar" if lang.lower().startswith("ar") else "en"
+    if key in _VOICE_CACHE:
+        return _VOICE_CACHE[key]
+    model_path = _find_piper_model(key)
+    if not model_path:
+        return None
+    with _VOICE_LOCK:
+        if key in _VOICE_CACHE:
+            return _VOICE_CACHE[key]
+        try:
+            from piper import PiperVoice  # type: ignore
+
+            voice = PiperVoice.load(str(model_path))
+            _VOICE_CACHE[key] = voice
+            return voice
+        except Exception:
+            return None
+
+
+def preload_piper_voices() -> Dict[str, bool]:
+    """Warm-load Arabic and English Piper ONNX voices into RAM for sub-second TTS."""
+    return {
+        "ar": _load_piper_voice("ar") is not None,
+        "en": _load_piper_voice("en") is not None,
+    }
 
 
 def get_tts_capabilities() -> Dict[str, object]:
+    ar_model = _find_piper_model("ar")
+    en_model = _find_piper_model("en")
+    if ar_model or en_model:
+        return {
+            "available": True,
+            "engine": "piper_neural",
+            "arabic_voice": ar_model.stem if ar_model else None,
+            "english_voice": en_model.stem if en_model else None,
+        }
     system = platform.system().lower()
     if system == "windows":
         return {"available": True, "engine": "windows_sapi"}
     if shutil.which("piper"):
-        return {"available": True, "engine": "piper"}
+        return {"available": True, "engine": "piper_cli"}
     if shutil.which("espeak-ng") or shutil.which("espeak"):
         return {"available": True, "engine": "espeak"}
     return {"available": False, "engine": "browser_only"}
 
 
+def _prepare_speech_text(text: str, is_ar: bool) -> str:
+    """Clean markdown/symbols so Arabic & English neural voices speak smoothly without spelling out tokens."""
+    t = text or ""
+    # Remove markdown formatting & bullet symbols
+    t = re.sub(r"[`*_#>\[\]]+", " ", t)
+    t = re.sub(r"[•·|]+", "، " if is_ar else ", ", t)
+    t = re.sub(r"https?://\S+", "", t)
+
+    if is_ar:
+        # Convert common campus Latin abbreviations & currency codes into natural Arabic words
+        replacements = [
+            (r"\bMSA\b", "إم إس إيه"),
+            (r"\bSSB\b", "مبنى خدمات الطلاب"),
+            (r"\bEGP\b", "جنيه مصري"),
+            (r"\bUSD\b", "دولار أمريكي"),
+            (r"\bGPA\b", "المعدل التراكمي"),
+            (r"\bCGPA\b", "المعدل التراكمي"),
+            (r"\bELPT\b", "اختبار تحديد مستوى الإنجليزية"),
+            (r"\bCat\s*([A-D])\b", r"فئة \1"),
+            (r"£\s*(\d+)", r"\1 جنيه إسترليني"),
+            (r"\$\s*([\d,]+)", r"\1 دولار"),
+            (r"\b1st\s*Sem\b", "الترم الأول"),
+            (r"\b2nd\s*Sem\b", "الترم الثاني"),
+        ]
+        for pat, rep in replacements:
+            t = re.sub(pat, rep, t, flags=re.IGNORECASE)
+        # Keep spoken Arabic concise and natural (first ~480 chars up to sentence end)
+        t = re.sub(r"\s+", " ", t).strip()
+        if len(t) > 520:
+            cut = t[:520]
+            for sep in (". ", "، ", "؟ ", "\n"):
+                idx = cut.rfind(sep)
+                if idx > 220:
+                    cut = cut[: idx + 1]
+                    break
+            t = cut.strip()
+        return t
+
+    # English cleanups for smooth natural reading
+    en_replacements = [
+        (r"\bEGP\b", "Egyptian pounds"),
+        (r"\b1st Sem\b", "First semester"),
+        (r"\b2nd Sem\b", "Second semester"),
+        (r"\bCat\s+([A-D])\b", r"Category \1"),
+        (r"£\s*(\d+)", r"\1 British pounds"),
+        (r"\$\s*([\d,]+)", r"\1 dollars"),
+        (r"\bMSA\b", "M S A"),
+        (r"\bSSB\b", "Student Services Building"),
+    ]
+    for pat, rep in en_replacements:
+        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
+    # Remove any Arabic parentheticals from English speech so English voice never stutters on Arabic script
+    t = re.sub(r"\([\u0600-\u06FF\s\d\-،؟!]+\)", "", t)
+    t = re.sub(r"[\u0600-\u06FF]+", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    if len(t) > 560:
+        cut = t[:560]
+        for sep in (". ", "? ", ", "):
+            idx = cut.rfind(sep)
+            if idx > 240:
+                cut = cut[: idx + 1]
+                break
+        t = cut.strip()
+    return t
+
+
 def synthesize_wav(text: str, lang: str = "en", rate: float = 1.0) -> Optional[bytes]:
-    """Generate offline WAV audio bytes for the given text."""
-    clean = " ".join((text or "").split()).strip()
+    """Generate offline WAV audio bytes using Piper neural TTS (ar_JO-kareem / en_US-lessac) with fallback."""
+    is_ar = lang.lower().startswith("ar") or bool(re.search(r"[\u0600-\u06FF]{3,}", text or ""))
+    clean = _prepare_speech_text(text, is_ar=is_ar)
     if not clean:
         return None
-    clean = clean[:700]
 
+    # 1. Primary: Local Piper Neural ONNX Voice (fast, 100% offline, natural Arabic & English)
+    voice = _load_piper_voice("ar" if is_ar else "en")
+    if voice is not None:
+        try:
+            from piper.config import SynthesisConfig  # type: ignore
+
+            # Piper length_scale < 1.0 speaks faster, > 1.0 speaks slower
+            clamped_rate = max(0.75, min(1.35, float(rate or 1.0)))
+            syn_cfg = SynthesisConfig(length_scale=round(1.0 / clamped_rate, 3))
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wav_file:
+                voice.synthesize_wav(clean, wav_file, syn_config=syn_cfg)
+            data = buf.getvalue()
+            if len(data) > 44:
+                return data
+        except Exception:
+            # Fallback to default Piper synthesize_wav without syn_config if older piper API
+            try:
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as wav_file:
+                    voice.synthesize_wav(clean, wav_file)
+                data = buf.getvalue()
+                if len(data) > 44:
+                    return data
+            except Exception:
+                pass
+
+    # 2. Fallback: Windows SAPI (English) or Linux espeak-ng
     system = platform.system().lower()
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         wav_path = Path(tmp.name)
 
     try:
-        if system == "windows":
+        if system == "windows" and not is_ar:
             sapi_rate = max(-5, min(5, int(round((rate - 1.0) * 6))))
-            lang_prefix = "ar" if lang.startswith("ar") else "en"
             ps_script = (
                 "Add-Type -AssemblyName System.Speech; "
                 "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
                 f"$s.Rate = {sapi_rate}; "
-                f"$v = $s.GetInstalledVoices() | Where-Object {{ $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq '{lang_prefix}' }} | Select-Object -First 1; "
+                "$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en' } | Select-Object -First 1; "
                 "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; "
                 "$s.SetOutputToWaveFile($env:CAMPUS_TTS_OUT); "
                 "$s.Speak($env:CAMPUS_TTS_TEXT); "
@@ -70,10 +218,10 @@ def synthesize_wav(text: str, lang: str = "en", rate: float = 1.0) -> Optional[b
 
         espeak_bin = shutil.which("espeak-ng") or shutil.which("espeak")
         if espeak_bin:
-            voice = "ar" if lang.startswith("ar") else "en"
+            voice_code = "ar" if is_ar else "en"
             wpm = str(max(110, min(240, int(165 * rate))))
             res = subprocess.run(
-                [espeak_bin, "-v", voice, "-s", wpm, "-w", str(wav_path), clean],
+                [espeak_bin, "-v", voice_code, "-s", wpm, "-w", str(wav_path), clean],
                 capture_output=True,
                 timeout=10,
                 check=False,
