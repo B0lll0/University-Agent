@@ -23,6 +23,8 @@
     avatarState: 'idle',
     listening: false,
     usingServerMic: false,
+    pttKeyDownAt: 0,
+    pttActive: false,
     recognition: null,
     mediaRecorder: null,
     mediaStream: null,
@@ -1848,9 +1850,52 @@
     const jarvisOrb = document.querySelector('.jarvis-figure-wrap');
     if (jarvisOrb) {
       jarvisOrb.style.cursor = 'pointer';
-      jarvisOrb.setAttribute('title', 'Tap Jarvis to speak (Siri mode)');
+      jarvisOrb.setAttribute('title', 'Tap Jarvis or hold K to speak');
       jarvisOrb.addEventListener('click', toggleAvatarMic);
     }
+
+    /* Push-to-Talk & 1-Click Keyboard Shortcut: Hold K (or tap K) to record & convert speech to text */
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || (document.activeElement && document.activeElement.isContentEditable);
+      if (e.key === 'Escape') {
+        if (state.listening) {
+          toggleAvatarMic();
+        } else {
+          stopSpeaking();
+        }
+        return;
+      }
+      if (isTyping) return;
+      if (e.key === 'k' || e.key === 'K' || e.code === 'KeyK') {
+        if (e.repeat) return;
+        e.preventDefault();
+        if (state.listening) {
+          state.pttActive = false;
+          state.pttKeyDownAt = 0;
+          toggleAvatarMic();
+          return;
+        }
+        state.pttActive = true;
+        state.pttKeyDownAt = Date.now();
+        toggleAvatarMic();
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (!state.pttActive) return;
+      if (e.key === 'k' || e.key === 'K' || e.code === 'KeyK') {
+        const heldMs = Date.now() - (state.pttKeyDownAt || 0);
+        state.pttActive = false;
+        state.pttKeyDownAt = 0;
+        // If held >= 350ms (Push-to-Talk walkie-talkie style), release immediately stops & transcribes!
+        // If quick-tapped (< 350ms), stays in hands-free Siri mode until silence auto-stop or next tap.
+        if (heldMs >= 350 && state.listening) {
+          toggleAvatarMic();
+        }
+      }
+    });
     if (els.avatarSpeakBtn) els.avatarSpeakBtn.addEventListener('click', () => speakText(state.lastAnswer, true));
     if (els.avatarStopBtn) els.avatarStopBtn.addEventListener('click', stopSpeaking);
     if (els.avatarMuteBtn) els.avatarMuteBtn.addEventListener('click', () => applyMuteState(!state.muted));
