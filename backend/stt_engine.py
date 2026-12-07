@@ -65,7 +65,7 @@ _MODEL_CACHE: Optional[Any] = None
 _MODEL_LOCK = threading.Lock()
 _LAST_ERROR: str = ""
 
-# Local host/kiosk microphone recorder state (Raspberry Pi USB mic / Windows PC)
+# Local host/kiosk microphone recorder state (Raspberry Pi USB mic / Windows PC — 1-click Siri mode)
 _MIC_LOCK = threading.Lock()
 _MIC_STREAM: Optional[Any] = None
 _MIC_FRAMES: list[np.ndarray] = []
@@ -73,6 +73,8 @@ _MIC_STARTED_AT: float = 0.0
 _MIC_HEARD_SPEECH: bool = False
 _MIC_LAST_VOICE_AT: float = 0.0
 _MIC_LAST_RMS: float = 0.0
+_MIC_NOISE_FLOOR: float = 0.008
+_MIC_NOISE_SAMPLES: list[float] = []
 
 
 def _local_mic_available() -> bool:
@@ -86,8 +88,9 @@ def _local_mic_available() -> bool:
 
 
 def start_local_mic_recording() -> Dict[str, Any]:
-    """Start non-blocking 16 kHz mono capture from the local PC / Raspberry Pi USB microphone."""
+    """Start 1-click Siri-style 16 kHz mono capture with adaptive room-noise calibration."""
     global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT, _MIC_HEARD_SPEECH, _MIC_LAST_VOICE_AT, _MIC_LAST_RMS
+    global _MIC_NOISE_FLOOR, _MIC_NOISE_SAMPLES
     try:
         import sounddevice as sd  # type: ignore
     except Exception as exc:
@@ -105,19 +108,31 @@ def start_local_mic_recording() -> Dict[str, Any]:
         _MIC_HEARD_SPEECH = False
         _MIC_LAST_VOICE_AT = 0.0
         _MIC_LAST_RMS = 0.0
+        _MIC_NOISE_FLOOR = 0.008
+        _MIC_NOISE_SAMPLES = []
 
         def _cb(indata: np.ndarray, _frames: int, _time_info: Any, _status: Any) -> None:
-            global _MIC_HEARD_SPEECH, _MIC_LAST_VOICE_AT, _MIC_LAST_RMS
+            global _MIC_HEARD_SPEECH, _MIC_LAST_VOICE_AT, _MIC_LAST_RMS, _MIC_NOISE_FLOOR
             chunk = indata[:, 0].copy()
             _MIC_FRAMES.append(chunk)
             rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
             _MIC_LAST_RMS = rms
-            if rms > 0.025:
+            now = time.perf_counter()
+            elapsed = now - _MIC_STARTED_AT if _MIC_STARTED_AT else 0.0
+
+            # Calibrate room background noise during the first 0.25s
+            if elapsed < 0.25:
+                _MIC_NOISE_SAMPLES.append(rms)
+                _MIC_NOISE_FLOOR = max(0.005, float(np.median(_MIC_NOISE_SAMPLES)))
+                return
+
+            speech_thresh = max(0.018, min(0.075, _MIC_NOISE_FLOOR * 2.3))
+            if rms > speech_thresh:
                 _MIC_HEARD_SPEECH = True
-                _MIC_LAST_VOICE_AT = time.perf_counter()
+                _MIC_LAST_VOICE_AT = now
 
         try:
-            stream = sd.InputStream(samplerate=16000, channels=1, dtype="float32", callback=_cb)
+            stream = sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=1024, callback=_cb)
             stream.start()
             _MIC_STREAM = stream
             _MIC_STARTED_AT = time.perf_counter()
@@ -129,25 +144,36 @@ def start_local_mic_recording() -> Dict[str, Any]:
 
 
 def get_local_mic_status() -> Dict[str, Any]:
-    """Return live recording duration, RMS level, and auto-stop flag after 1.8s silence post-speech."""
+    """Return live Siri status: normalized mic level (0..1), heard_speech, and 1.15s post-speech auto-stop."""
     with _MIC_LOCK:
         active = _MIC_STREAM is not None
         now = time.perf_counter()
         dur = round(now - _MIC_STARTED_AT, 2) if (active and _MIC_STARTED_AT) else 0.0
         silent_after_speech = (now - _MIC_LAST_VOICE_AT) if (_MIC_HEARD_SPEECH and _MIC_LAST_VOICE_AT) else 0.0
-        should_stop = active and (dur >= 12.0 or (_MIC_HEARD_SPEECH and dur >= 1.2 and silent_after_speech >= 1.8))
+        # Snappy Siri auto-stop:
+        # - 1.15s of silence after user finishes speaking (once >= 0.7s recorded)
+        # - 5.5s timeout if user never spoke
+        # - 12s max single-turn cap
+        timed_out_silent = active and (not _MIC_HEARD_SPEECH) and dur >= 5.5
+        finished_speaking = active and _MIC_HEARD_SPEECH and dur >= 0.7 and silent_after_speech >= 1.15
+        should_stop = active and (dur >= 12.0 or finished_speaking or timed_out_silent)
+        # Visual 0..1 level above room noise floor for smooth live waveform bars
+        norm_level = min(1.0, max(0.0, (_MIC_LAST_RMS - _MIC_NOISE_FLOOR * 0.8) / max(0.04, _MIC_NOISE_FLOOR * 4.5)))
         return {
             "active": active,
             "duration_s": dur,
             "rms": round(_MIC_LAST_RMS, 4),
+            "level": round(norm_level, 3),
             "heard_speech": _MIC_HEARD_SPEECH,
+            "timed_out": timed_out_silent,
             "should_stop": should_stop,
         }
 
 
 def stop_local_mic_recording(lang_hint: str = "auto") -> Dict[str, Any]:
-    """Stop local PC / Raspberry Pi microphone capture and transcribe offline with faster-whisper."""
+    """Stop local PC / Raspberry Pi microphone capture, trim dead silence, and transcribe offline."""
     global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT, _MIC_HEARD_SPEECH, _MIC_LAST_VOICE_AT, _MIC_LAST_RMS
+    global _MIC_NOISE_FLOOR, _MIC_NOISE_SAMPLES
     with _MIC_LOCK:
         stream = _MIC_STREAM
         _MIC_STREAM = None
@@ -160,15 +186,29 @@ def stop_local_mic_recording(lang_hint: str = "auto") -> Dict[str, Any]:
         frames = list(_MIC_FRAMES)
         _MIC_FRAMES = []
         rec_dur = round(time.perf_counter() - _MIC_STARTED_AT, 2) if _MIC_STARTED_AT else 0.0
+        noise_floor = _MIC_NOISE_FLOOR
         _MIC_STARTED_AT = 0.0
         _MIC_HEARD_SPEECH = False
         _MIC_LAST_VOICE_AT = 0.0
         _MIC_LAST_RMS = 0.0
+        _MIC_NOISE_SAMPLES = []
 
     if not frames:
         return {"ok": False, "error": "No microphone audio captured. Please click Speak to Jarvis and try again."}
 
     audio_arr = np.concatenate(frames).astype(np.float32)
+    # Trim leading/trailing silence (keeps 0.25s padding) so Whisper transcribes ~35% faster
+    win = 400  # 25ms at 16kHz
+    if audio_arr.size > win * 4:
+        n_wins = audio_arr.size // win
+        rms_wins = np.sqrt(np.mean(audio_arr[: n_wins * win].reshape(n_wins, win) ** 2, axis=1))
+        active_idx = np.where(rms_wins > max(0.015, noise_floor * 1.9))[0]
+        if active_idx.size > 0:
+            pad = 10  # 250ms padding
+            s_idx = max(0, (int(active_idx[0]) - pad) * win)
+            e_idx = min(audio_arr.size, (int(active_idx[-1]) + pad + 1) * win)
+            audio_arr = audio_arr[s_idx:e_idx]
+
     res = transcribe_float32_audio(audio_arr, lang_hint=lang_hint)
     res["recorded_s"] = rec_dur
     res["source"] = "local_kiosk_mic"

@@ -899,14 +899,72 @@
     }
   }
 
-  async function stopServerMicAndTranscribe() {
+  /* ---------- Siri Chime & Live Waveform Feedback ---------- */
+  function playSiriChime(kind = 'start') {
+    if (state.muted) return;
+    try {
+      const ctx = unlockAudioContext();
+      if (!ctx) return;
+      const playNotes = () => {
+        const now = ctx.currentTime;
+        const notes = kind === 'start' ? [523.25, 783.99] : [659.25, 440.0];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+          gain.gain.setValueAtTime(0.0001, now + idx * 0.065);
+          gain.gain.exponentialRampToValueAtTime(0.065, now + idx * 0.065 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.065 + 0.11);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.065);
+          osc.stop(now + idx * 0.065 + 0.12);
+        });
+      };
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(playNotes).catch(() => {});
+      } else {
+        playNotes();
+      }
+    } catch (_e) {}
+  }
+
+  function updateMicWaveBars(level = 0) {
+    const bars = document.querySelectorAll('.edge-waveform-compact .wave-bar');
+    if (!bars.length) return;
+    const clamped = Math.max(0, Math.min(1, Number(level) || 0));
+    const weights = [0.45, 0.72, 0.95, 1.0, 0.92, 0.7, 0.45];
+    bars.forEach((bar, i) => {
+      if (clamped <= 0.01) {
+        bar.style.transform = '';
+      } else {
+        const scaleY = 0.45 + clamped * 2.1 * (weights[i % weights.length] || 0.7);
+        bar.style.transform = `scaleY(${scaleY.toFixed(2)})`;
+      }
+    });
+  }
+
+  async function stopServerMicAndTranscribe(timedOut = false) {
     const isArUi = state.lang === 'ar';
     cleanupMicResources();
+    updateMicWaveBars(0);
+    playSiriChime('stop');
+    if (timedOut) {
+      fetch('/api/stt/mic/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: resolveSpeechLang() }) }).catch(() => {});
+      if (els.avatarLiveTranscript) {
+        els.avatarLiveTranscript.textContent = isArUi
+          ? 'لم أسمع صوتاً — اضغط على جارفيس أو «تحدث مع جارفيس» وحاول مجدداً.'
+          : 'Didn’t hear anything — tap Jarvis or Speak to try again.';
+      }
+      setAvatarState('idle');
+      return;
+    }
     setAvatarState('thinking');
     if (els.avatarLiveTranscript) {
       els.avatarLiveTranscript.textContent = isArUi
-        ? 'جاري تحويل الصوت إلى نص محلياً (Whisper)...'
-        : 'Transcribing offline with Whisper...';
+        ? 'جاري فهم سؤالك...'
+        : 'Understanding your question...';
     }
     try {
       const res = await fetch('/api/stt/mic/stop', {
@@ -918,8 +976,8 @@
       if (!res.ok || !data.ok || !data.text) {
         if (els.avatarLiveTranscript) {
           els.avatarLiveTranscript.textContent = data.error || (isArUi
-            ? 'لم أتمكن من سماع صوت واضح، حاول مرة أخرى.'
-            : 'Could not hear clear speech — please try again.');
+            ? 'لم أتمكن من سماع صوت واضح، اضغط وتحدث مرة أخرى.'
+            : 'Could not hear clear speech — tap Speak and try again.');
         }
         setAvatarState('idle');
         return;
@@ -947,37 +1005,31 @@
       state.listening = true;
       state.usingServerMic = true;
       setAvatarState('listening');
+      playSiriChime('start');
       if (els.avatarMicBtn) els.avatarMicBtn.classList.add('is-active');
       if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStop;
 
-      const startedAt = Date.now();
       let stopping = false;
       const pollServerMic = async () => {
         if (!state.listening || !state.usingServerMic || stopping) return;
-        const secs = Math.floor((Date.now() - startedAt) / 1000);
         try {
           const stRes = await fetch('/api/stt/mic/status');
           const st = await stRes.json();
           const heard = Boolean(st && st.heard_speech);
+          updateMicWaveBars(st ? st.level : 0);
           if (els.avatarLiveTranscript) {
             els.avatarLiveTranscript.textContent = isArUi
-              ? (heard ? `جاري الاستماع (${secs} ث) · تم التقاط صوتك...` : `جاري الاستماع (${secs} ث)... تحدث الآن ثم اضغط إيقاف`)
-              : (heard ? `Listening (${secs}s) · Hearing your voice...` : `Listening (${secs}s)... Speak now, then click Stop`);
+              ? (heard ? 'أسمعك الآن... توقف عند انتهاء سؤالك' : 'أستمع إليك الآن... تحدث وسأجيبك تلقائياً')
+              : (heard ? 'Hearing you... pause when finished' : 'Listening... Speak now (auto-sends when you pause)');
           }
           if (st && st.should_stop) {
             stopping = true;
-            await stopServerMicAndTranscribe();
+            await stopServerMicAndTranscribe(Boolean(st.timed_out));
           }
-        } catch (_e) {
-          if (els.avatarLiveTranscript) {
-            els.avatarLiveTranscript.textContent = isArUi
-              ? `جاري الاستماع (${secs} ث)... تحدث الآن ثم اضغط إيقاف`
-              : `Listening (${secs}s)... Speak now, then click Stop`;
-          }
-        }
+        } catch (_e) {}
       };
       pollServerMic();
-      state.recTimer = setInterval(pollServerMic, 350);
+      state.recTimer = setInterval(pollServerMic, 150);
       return true;
     } catch (_err) {
       return false;
@@ -1793,6 +1845,12 @@
 
     /* Avatar & Multimodal Voice bindings */
     if (els.avatarMicBtn) els.avatarMicBtn.addEventListener('click', toggleAvatarMic);
+    const jarvisOrb = document.querySelector('.jarvis-figure-wrap');
+    if (jarvisOrb) {
+      jarvisOrb.style.cursor = 'pointer';
+      jarvisOrb.setAttribute('title', 'Tap Jarvis to speak (Siri mode)');
+      jarvisOrb.addEventListener('click', toggleAvatarMic);
+    }
     if (els.avatarSpeakBtn) els.avatarSpeakBtn.addEventListener('click', () => speakText(state.lastAnswer, true));
     if (els.avatarStopBtn) els.avatarStopBtn.addEventListener('click', stopSpeaking);
     if (els.avatarMuteBtn) els.avatarMuteBtn.addEventListener('click', () => applyMuteState(!state.muted));
