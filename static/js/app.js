@@ -22,6 +22,7 @@
     muted: isJarvisKiosk ? false : localStorage.getItem('campus_muted') === 'true',
     avatarState: 'idle',
     listening: false,
+    usingServerMic: false,
     recognition: null,
     mediaRecorder: null,
     mediaStream: null,
@@ -813,6 +814,7 @@
 
   function cleanupMicResources() {
     state.listening = false;
+    state.usingServerMic = false;
     if (state.recTimer) {
       clearInterval(state.recTimer);
       state.recTimer = null;
@@ -897,8 +899,85 @@
     }
   }
 
+  async function stopServerMicAndTranscribe() {
+    const isArUi = state.lang === 'ar';
+    cleanupMicResources();
+    setAvatarState('thinking');
+    if (els.avatarLiveTranscript) {
+      els.avatarLiveTranscript.textContent = isArUi
+        ? 'جاري تحويل الصوت إلى نص محلياً (Whisper)...'
+        : 'Transcribing offline with Whisper...';
+    }
+    try {
+      const res = await fetch('/api/stt/mic/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lang: resolveSpeechLang() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.text) {
+        if (els.avatarLiveTranscript) {
+          els.avatarLiveTranscript.textContent = data.error || (isArUi
+            ? 'لم أتمكن من سماع صوت واضح، حاول مرة أخرى.'
+            : 'Could not hear clear speech — please try again.');
+        }
+        setAvatarState('idle');
+        return;
+      }
+      const transcript = data.text.trim();
+      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = transcript;
+      if (els.avatarChatInput) els.avatarChatInput.value = '';
+      askAvatar(transcript);
+    } catch (_err) {
+      if (els.avatarLiveTranscript) {
+        els.avatarLiveTranscript.textContent = isArUi
+          ? 'تعذر الاتصال بمحرك الميكروفون المحلي.'
+          : 'Could not reach the local offline Whisper endpoint.';
+      }
+      setAvatarState('idle');
+    }
+  }
+
+  async function startServerMicFallback() {
+    const isArUi = state.lang === 'ar';
+    try {
+      const res = await fetch('/api/stt/mic/start', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) return false;
+      state.listening = true;
+      state.usingServerMic = true;
+      setAvatarState('listening');
+      if (els.avatarMicBtn) els.avatarMicBtn.classList.add('is-active');
+      if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStop;
+
+      const startedAt = Date.now();
+      const tickServerMic = () => {
+        const secs = Math.floor((Date.now() - startedAt) / 1000);
+        if (els.avatarLiveTranscript) {
+          els.avatarLiveTranscript.textContent = isArUi
+            ? `جاري التسجيل من الميكروفون (${secs} ث)... تحدث ثم اضغط إيقاف`
+            : `Recording from PC mic (${secs}s)... Speak now, then click Stop`;
+        }
+        if (secs >= 12 && state.listening && state.usingServerMic) {
+          stopServerMicAndTranscribe();
+        }
+      };
+      tickServerMic();
+      state.recTimer = setInterval(tickServerMic, 500);
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
   async function toggleAvatarMic() {
     const isArUi = state.lang === 'ar';
+
+    // Stop active local PC/kiosk mic capture if running
+    if (state.listening && state.usingServerMic) {
+      await stopServerMicAndTranscribe();
+      return;
+    }
 
     // If currently recording with MediaRecorder, stop immediately to transcribe
     if (state.listening && state.mediaRecorder && state.mediaRecorder.state === 'recording') {
@@ -1007,6 +1086,10 @@
         return;
       } catch (err) {
         cleanupMicResources();
+        // Seamless local PC/kiosk microphone fallback (works even in embedded browser tabs that block getUserMedia!)
+        const serverMicStarted = await startServerMicFallback();
+        if (serverMicStarted) return;
+
         setAvatarState('idle');
         const errName = (err && err.name) ? err.name : '';
         let msg = isArUi
@@ -1022,6 +1105,10 @@
         return;
       }
     }
+
+    // If browser lacks MediaRecorder/getUserMedia entirely, try local PC/kiosk microphone directly
+    const serverMicStarted = await startServerMicFallback();
+    if (serverMicStarted) return;
 
     // Fallback: Browser Web Speech API (if MediaRecorder unavailable)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;

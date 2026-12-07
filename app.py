@@ -37,7 +37,13 @@ from backend.dataset_builder import (
 )
 from backend.parsers import ALLOWED_EXTENSIONS, clean_text, detect_language, parse_uploaded_file
 from backend.rag_engine import EdgeRAGEngine, warmup_ollama
-from backend.stt_engine import get_stt_capabilities, preload_whisper_model, transcribe_audio_bytes
+from backend.stt_engine import (
+    get_stt_capabilities,
+    preload_whisper_model,
+    start_local_mic_recording,
+    stop_local_mic_recording,
+    transcribe_audio_bytes,
+)
 from backend.tts_engine import get_tts_capabilities, preload_piper_voices, synthesize_wav
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -216,6 +222,22 @@ def api_stt() -> tuple[Response, int]:
         filename = "recording.webm"
     result = transcribe_audio_bytes(audio_bytes, filename=filename, lang_hint=lang)
     return jsonify(result), (200 if result.get("ok") else 400)
+
+
+@app.route("/api/stt/mic/start", methods=["POST"])
+def api_stt_mic_start() -> tuple[Response, int]:
+    """Start local kiosk/PC microphone capture (fallback when browser tab blocks getUserMedia)."""
+    res = start_local_mic_recording()
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/stt/mic/stop", methods=["POST"])
+def api_stt_mic_stop() -> tuple[Response, int]:
+    """Stop local kiosk/PC microphone capture and transcribe offline with faster-whisper."""
+    body = request.get_json(silent=True) or {}
+    lang = clean_text(str(body.get("lang", "auto"))) or "auto"
+    res = stop_local_mic_recording(lang_hint=lang)
+    return jsonify(res), (200 if res.get("ok") else 400)
 
 
 @app.route("/api/dataset", methods=["GET"])

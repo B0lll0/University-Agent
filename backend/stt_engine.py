@@ -65,6 +65,81 @@ _MODEL_CACHE: Optional[Any] = None
 _MODEL_LOCK = threading.Lock()
 _LAST_ERROR: str = ""
 
+# Local host/kiosk microphone recorder state (Raspberry Pi USB mic / Windows PC fallback)
+_MIC_LOCK = threading.Lock()
+_MIC_STREAM: Optional[Any] = None
+_MIC_FRAMES: list[np.ndarray] = []
+_MIC_STARTED_AT: float = 0.0
+
+
+def _local_mic_available() -> bool:
+    try:
+        import sounddevice as sd  # type: ignore
+
+        devs = sd.query_devices()
+        return any(d.get("max_input_channels", 0) > 0 for d in devs)
+    except Exception:
+        return False
+
+
+def start_local_mic_recording() -> Dict[str, Any]:
+    """Start non-blocking 16 kHz mono capture from the local PC / Raspberry Pi USB microphone."""
+    global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT
+    try:
+        import sounddevice as sd  # type: ignore
+    except Exception as exc:
+        return {"ok": False, "error": f"Local microphone library unavailable: {exc}"}
+
+    with _MIC_LOCK:
+        if _MIC_STREAM is not None:
+            try:
+                _MIC_STREAM.stop()
+                _MIC_STREAM.close()
+            except Exception:
+                pass
+            _MIC_STREAM = None
+        _MIC_FRAMES = []
+
+        def _cb(indata: np.ndarray, _frames: int, _time_info: Any, _status: Any) -> None:
+            _MIC_FRAMES.append(indata[:, 0].copy())
+
+        try:
+            stream = sd.InputStream(samplerate=16000, channels=1, dtype="float32", callback=_cb)
+            stream.start()
+            _MIC_STREAM = stream
+            _MIC_STARTED_AT = time.perf_counter()
+            return {"ok": True, "recording": True}
+        except Exception as exc:
+            _MIC_STREAM = None
+            return {"ok": False, "error": f"Could not open local microphone: {exc}"}
+
+
+def stop_local_mic_recording(lang_hint: str = "auto") -> Dict[str, Any]:
+    """Stop local PC / Raspberry Pi microphone capture and transcribe offline with faster-whisper."""
+    global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT
+    with _MIC_LOCK:
+        stream = _MIC_STREAM
+        _MIC_STREAM = None
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
+        frames = list(_MIC_FRAMES)
+        _MIC_FRAMES = []
+        rec_dur = round(time.perf_counter() - _MIC_STARTED_AT, 2) if _MIC_STARTED_AT else 0.0
+        _MIC_STARTED_AT = 0.0
+
+    if not frames:
+        return {"ok": False, "error": "No microphone audio captured. Please click Speak to Jarvis and try again."}
+
+    audio_arr = np.concatenate(frames).astype(np.float32)
+    res = transcribe_float32_audio(audio_arr, lang_hint=lang_hint)
+    res["recorded_s"] = rec_dur
+    res["source"] = "local_kiosk_mic"
+    return res
+
 
 def _load_whisper_model() -> Optional[Any]:
     global _MODEL_CACHE, _LAST_ERROR
@@ -115,6 +190,7 @@ def get_stt_capabilities() -> Dict[str, Any]:
             "engine": "faster_whisper",
             "model": WHISPER_MODEL_NAME,
             "loaded": _MODEL_CACHE is not None,
+            "local_mic": _local_mic_available(),
             "error": _LAST_ERROR or None,
         }
     except Exception as exc:
@@ -123,20 +199,17 @@ def get_stt_capabilities() -> Dict[str, Any]:
             "engine": "browser_only",
             "model": None,
             "loaded": False,
+            "local_mic": _local_mic_available(),
             "error": str(exc),
         }
 
 
-def transcribe_audio_bytes(
-    audio_bytes: bytes,
-    filename: str = "recording.webm",
+def transcribe_float32_audio(
+    audio_arr: np.ndarray,
     lang_hint: str = "auto",
 ) -> Dict[str, Any]:
-    """Transcribe browser-recorded audio bytes (WebM/WAV/OGG) into text 100% offline."""
+    """Transcribe a 16 kHz mono float32 numpy array into text 100% offline via faster-whisper."""
     t0 = time.perf_counter()
-    if not audio_bytes or len(audio_bytes) < 200:
-        return {"ok": False, "error": "Recording was too short. Please speak clearly and try again."}
-
     model = _load_whisper_model()
     if model is None:
         return {
@@ -144,9 +217,12 @@ def transcribe_audio_bytes(
             "error": f"Offline Whisper STT model is not ready yet ({_LAST_ERROR or 'loading'}).",
         }
 
-    ext = Path(filename or "recording.webm").suffix.lower()
-    if ext not in {".wav", ".webm", ".ogg", ".mp3", ".m4a", ".mp4"}:
-        ext = ".webm"
+    if audio_arr is None or audio_arr.size < 800:
+        return {
+            "ok": False,
+            "error": "Recording was too short. Please speak clearly and try again.",
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+        }
 
     hint = (lang_hint or "auto").strip().lower()
     language: Optional[str] = None
@@ -162,16 +238,8 @@ def transcribe_audio_bytes(
     )
 
     try:
-        audio_arr = _decode_audio_to_16k_float32(audio_bytes)
-        if audio_arr.size < 800:
-            return {
-                "ok": False,
-                "error": "Recording was too short. Please speak clearly and try again.",
-                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
-            }
-
         segments, info = model.transcribe(
-            audio_arr,
+            audio_arr.astype(np.float32),
             language=language,
             beam_size=1,
             best_of=1,
@@ -200,3 +268,24 @@ def transcribe_audio_bytes(
             "error": f"Audio transcription failed: {exc}",
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
         }
+
+
+def transcribe_audio_bytes(
+    audio_bytes: bytes,
+    filename: str = "recording.webm",
+    lang_hint: str = "auto",
+) -> Dict[str, Any]:
+    """Transcribe browser-recorded audio bytes (WebM/WAV/OGG) into text 100% offline."""
+    t0 = time.perf_counter()
+    if not audio_bytes or len(audio_bytes) < 200:
+        return {"ok": False, "error": "Recording was too short. Please speak clearly and try again."}
+
+    try:
+        audio_arr = _decode_audio_to_16k_float32(audio_bytes)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"Could not decode audio bytes: {exc}",
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+        }
+    return transcribe_float32_audio(audio_arr, lang_hint=lang_hint)
