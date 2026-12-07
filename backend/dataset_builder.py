@@ -768,6 +768,12 @@ def resolve_msa_room_or_location(
 ) -> Optional[Dict[str, Any]]:
     """Decode MSA room/building codes. If no gate is given, ask which gate (1-4) with interactive options."""
     q_clean = clean_text(question)
+    try:
+        from backend.stt_engine import normalize_arabic_room_codes
+
+        q_clean = normalize_arabic_room_codes(q_clean)
+    except Exception:
+        pass
     q_lang = detect_language(q_clean)
     is_ar = q_lang == "ar"
     chosen_gate = _extract_gate_from_question(q_clean, entry_gate=entry_gate)
@@ -1548,6 +1554,12 @@ def resolve_msa_tuition_fees(question: str, pending_target: str = "") -> Optiona
 def resolve_msa_faculties(question: str, pending_target: str = "") -> Optional[Dict[str, Any]]:
     """3-step interactive MSA academic advisor: Faculties (bullets) -> Majors (bullets) -> Full 4/5 Year Plan (bullets)."""
     q_clean = clean_text(question)
+    try:
+        from backend.stt_engine import normalize_arabic_room_codes
+
+        q_clean = normalize_arabic_room_codes(q_clean)
+    except Exception:
+        pass
     q_lang = detect_language(q_clean)
     is_ar = q_lang == "ar"
     q_tokens = _tokenize(q_clean)

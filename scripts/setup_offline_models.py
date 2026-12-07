@@ -24,7 +24,8 @@ os.environ.pop("https_proxy", None)
 
 ROOT = Path(__file__).resolve().parent.parent
 PIPER_DIR = ROOT / "data" / "piper_voices"
-WHISPER_DIR = ROOT / "data" / "whisper_models" / "base"
+WHISPER_BASE_DIR = ROOT / "data" / "whisper_models" / "base"
+WHISPER_SMALL_DIR = ROOT / "data" / "whisper_models" / "small"
 
 PIPER_FILES = [
     ("en_US-lessac-medium.onnx", "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx"),
@@ -33,11 +34,18 @@ PIPER_FILES = [
     ("ar_JO-kareem-medium.onnx.json", "https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx.json"),
 ]
 
-WHISPER_FILES = [
+WHISPER_BASE_FILES = [
     ("config.json", "https://huggingface.co/Systran/faster-whisper-base/resolve/main/config.json"),
     ("tokenizer.json", "https://huggingface.co/Systran/faster-whisper-base/resolve/main/tokenizer.json"),
     ("vocabulary.txt", "https://huggingface.co/Systran/faster-whisper-base/resolve/main/vocabulary.txt"),
     ("model.bin", "https://huggingface.co/Systran/faster-whisper-base/resolve/main/model.bin"),
+]
+
+WHISPER_SMALL_FILES = [
+    ("config.json", "https://huggingface.co/Systran/faster-whisper-small/resolve/main/config.json"),
+    ("tokenizer.json", "https://huggingface.co/Systran/faster-whisper-small/resolve/main/tokenizer.json"),
+    ("vocabulary.txt", "https://huggingface.co/Systran/faster-whisper-small/resolve/main/vocabulary.txt"),
+    ("model.bin", "https://huggingface.co/Systran/faster-whisper-small/resolve/main/model.bin"),
 ]
 
 
@@ -47,7 +55,7 @@ def download_file(session: requests.Session, url: str, dest: Path) -> None:
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"[GET ] {dest.name} ...", flush=True)
-    resp = session.get(url, verify=certifi.where(), stream=True, timeout=180)
+    resp = session.get(url, verify=certifi.where(), stream=True, timeout=300)
     resp.raise_for_status()
     tmp = dest.with_suffix(dest.suffix + ".part")
     with tmp.open("wb") as fh:
@@ -64,9 +72,12 @@ def main() -> None:
     print("=== Downloading Offline Piper Neural Voices (EN + AR) ===")
     for name, url in PIPER_FILES:
         download_file(session, url, PIPER_DIR / name)
-    print("\n=== Downloading Offline Faster-Whisper Base STT Model ===")
-    for name, url in WHISPER_FILES:
-        download_file(session, url, WHISPER_DIR / name)
+    print("\n=== Downloading Offline Faster-Whisper Base (English) ===")
+    for name, url in WHISPER_BASE_FILES:
+        download_file(session, url, WHISPER_BASE_DIR / name)
+    print("\n=== Downloading Offline Faster-Whisper Small (Egyptian/MSA Arabic) ===")
+    for name, url in WHISPER_SMALL_FILES:
+        download_file(session, url, WHISPER_SMALL_DIR / name)
     print("\nAll offline voice models are ready!")
 
 
