@@ -38,6 +38,7 @@ from backend.dataset_builder import (
 from backend.parsers import ALLOWED_EXTENSIONS, clean_text, detect_language, parse_uploaded_file
 from backend.rag_engine import EdgeRAGEngine, warmup_ollama
 from backend.stt_engine import (
+    get_local_mic_status,
     get_stt_capabilities,
     preload_whisper_model,
     start_local_mic_recording,
@@ -226,9 +227,15 @@ def api_stt() -> tuple[Response, int]:
 
 @app.route("/api/stt/mic/start", methods=["POST"])
 def api_stt_mic_start() -> tuple[Response, int]:
-    """Start local kiosk/PC microphone capture (fallback when browser tab blocks getUserMedia)."""
+    """Start local kiosk/PC microphone capture (direct Realtek / Raspberry Pi USB mic)."""
     res = start_local_mic_recording()
     return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/stt/mic/status", methods=["GET"])
+def api_stt_mic_status() -> Response:
+    """Poll live local microphone recording status and silence auto-stop trigger."""
+    return jsonify(get_local_mic_status())
 
 
 @app.route("/api/stt/mic/stop", methods=["POST"])

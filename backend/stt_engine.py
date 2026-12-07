@@ -65,11 +65,14 @@ _MODEL_CACHE: Optional[Any] = None
 _MODEL_LOCK = threading.Lock()
 _LAST_ERROR: str = ""
 
-# Local host/kiosk microphone recorder state (Raspberry Pi USB mic / Windows PC fallback)
+# Local host/kiosk microphone recorder state (Raspberry Pi USB mic / Windows PC)
 _MIC_LOCK = threading.Lock()
 _MIC_STREAM: Optional[Any] = None
 _MIC_FRAMES: list[np.ndarray] = []
 _MIC_STARTED_AT: float = 0.0
+_MIC_HEARD_SPEECH: bool = False
+_MIC_LAST_VOICE_AT: float = 0.0
+_MIC_LAST_RMS: float = 0.0
 
 
 def _local_mic_available() -> bool:
@@ -84,7 +87,7 @@ def _local_mic_available() -> bool:
 
 def start_local_mic_recording() -> Dict[str, Any]:
     """Start non-blocking 16 kHz mono capture from the local PC / Raspberry Pi USB microphone."""
-    global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT
+    global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT, _MIC_HEARD_SPEECH, _MIC_LAST_VOICE_AT, _MIC_LAST_RMS
     try:
         import sounddevice as sd  # type: ignore
     except Exception as exc:
@@ -99,24 +102,52 @@ def start_local_mic_recording() -> Dict[str, Any]:
                 pass
             _MIC_STREAM = None
         _MIC_FRAMES = []
+        _MIC_HEARD_SPEECH = False
+        _MIC_LAST_VOICE_AT = 0.0
+        _MIC_LAST_RMS = 0.0
 
         def _cb(indata: np.ndarray, _frames: int, _time_info: Any, _status: Any) -> None:
-            _MIC_FRAMES.append(indata[:, 0].copy())
+            global _MIC_HEARD_SPEECH, _MIC_LAST_VOICE_AT, _MIC_LAST_RMS
+            chunk = indata[:, 0].copy()
+            _MIC_FRAMES.append(chunk)
+            rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
+            _MIC_LAST_RMS = rms
+            if rms > 0.012:
+                _MIC_HEARD_SPEECH = True
+                _MIC_LAST_VOICE_AT = time.perf_counter()
 
         try:
             stream = sd.InputStream(samplerate=16000, channels=1, dtype="float32", callback=_cb)
             stream.start()
             _MIC_STREAM = stream
             _MIC_STARTED_AT = time.perf_counter()
-            return {"ok": True, "recording": True}
+            dev_info = sd.query_devices(sd.default.device[0]) if sd.default.device else {}
+            return {"ok": True, "recording": True, "device": dev_info.get("name", "Default Microphone")}
         except Exception as exc:
             _MIC_STREAM = None
             return {"ok": False, "error": f"Could not open local microphone: {exc}"}
 
 
+def get_local_mic_status() -> Dict[str, Any]:
+    """Return live recording duration, RMS level, and auto-stop flag after 1.8s silence post-speech."""
+    with _MIC_LOCK:
+        active = _MIC_STREAM is not None
+        now = time.perf_counter()
+        dur = round(now - _MIC_STARTED_AT, 2) if (active and _MIC_STARTED_AT) else 0.0
+        silent_after_speech = (now - _MIC_LAST_VOICE_AT) if (_MIC_HEARD_SPEECH and _MIC_LAST_VOICE_AT) else 0.0
+        should_stop = active and (dur >= 12.0 or (_MIC_HEARD_SPEECH and dur >= 1.2 and silent_after_speech >= 1.8))
+        return {
+            "active": active,
+            "duration_s": dur,
+            "rms": round(_MIC_LAST_RMS, 4),
+            "heard_speech": _MIC_HEARD_SPEECH,
+            "should_stop": should_stop,
+        }
+
+
 def stop_local_mic_recording(lang_hint: str = "auto") -> Dict[str, Any]:
     """Stop local PC / Raspberry Pi microphone capture and transcribe offline with faster-whisper."""
-    global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT
+    global _MIC_STREAM, _MIC_FRAMES, _MIC_STARTED_AT, _MIC_HEARD_SPEECH, _MIC_LAST_VOICE_AT, _MIC_LAST_RMS
     with _MIC_LOCK:
         stream = _MIC_STREAM
         _MIC_STREAM = None
@@ -130,6 +161,9 @@ def stop_local_mic_recording(lang_hint: str = "auto") -> Dict[str, Any]:
         _MIC_FRAMES = []
         rec_dur = round(time.perf_counter() - _MIC_STARTED_AT, 2) if _MIC_STARTED_AT else 0.0
         _MIC_STARTED_AT = 0.0
+        _MIC_HEARD_SPEECH = False
+        _MIC_LAST_VOICE_AT = 0.0
+        _MIC_LAST_RMS = 0.0
 
     if not frames:
         return {"ok": False, "error": "No microphone audio captured. Please click Speak to Jarvis and try again."}
@@ -238,8 +272,21 @@ def transcribe_float32_audio(
     )
 
     try:
+        arr = audio_arr.astype(np.float32)
+        # Auto-gain normalization so quiet laptop/USB mics transcribe accurately
+        peak = float(np.max(np.abs(arr))) if arr.size else 0.0
+        if peak < 0.002:
+            return {
+                "ok": False,
+                "error": "No speech detected in the recording. Check your microphone input level and speak clearly.",
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+        if 0.002 <= peak < 0.65:
+            gain = min(12.0, 0.85 / peak)
+            arr = np.clip(arr * gain, -1.0, 1.0).astype(np.float32)
+
         segments, info = model.transcribe(
-            audio_arr.astype(np.float32),
+            arr,
             language=language,
             beam_size=1,
             best_of=1,
@@ -248,6 +295,17 @@ def transcribe_float32_audio(
             initial_prompt=campus_prompt,
         )
         text = " ".join(seg.text.strip() for seg in segments if seg.text and seg.text.strip()).strip()
+        if not text:
+            # Retry without strict VAD in case quiet speech was trimmed
+            segments2, info = model.transcribe(
+                arr,
+                language=language,
+                beam_size=1,
+                best_of=1,
+                vad_filter=False,
+                initial_prompt=campus_prompt,
+            )
+            text = " ".join(seg.text.strip() for seg in segments2 if seg.text and seg.text.strip()).strip()
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         if not text:
             return {

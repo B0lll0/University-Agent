@@ -951,19 +951,33 @@
       if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStop;
 
       const startedAt = Date.now();
-      const tickServerMic = () => {
+      let stopping = false;
+      const pollServerMic = async () => {
+        if (!state.listening || !state.usingServerMic || stopping) return;
         const secs = Math.floor((Date.now() - startedAt) / 1000);
-        if (els.avatarLiveTranscript) {
-          els.avatarLiveTranscript.textContent = isArUi
-            ? `جاري التسجيل من الميكروفون (${secs} ث)... تحدث ثم اضغط إيقاف`
-            : `Recording from PC mic (${secs}s)... Speak now, then click Stop`;
-        }
-        if (secs >= 12 && state.listening && state.usingServerMic) {
-          stopServerMicAndTranscribe();
+        try {
+          const stRes = await fetch('/api/stt/mic/status');
+          const st = await stRes.json();
+          const heard = Boolean(st && st.heard_speech);
+          if (els.avatarLiveTranscript) {
+            els.avatarLiveTranscript.textContent = isArUi
+              ? (heard ? `جاري الاستماع (${secs} ث) · تم التقاط صوتك...` : `جاري الاستماع (${secs} ث)... تحدث الآن ثم اضغط إيقاف`)
+              : (heard ? `Listening (${secs}s) · Hearing your voice...` : `Listening (${secs}s)... Speak now, then click Stop`);
+          }
+          if (st && st.should_stop) {
+            stopping = true;
+            await stopServerMicAndTranscribe();
+          }
+        } catch (_e) {
+          if (els.avatarLiveTranscript) {
+            els.avatarLiveTranscript.textContent = isArUi
+              ? `جاري الاستماع (${secs} ث)... تحدث الآن ثم اضغط إيقاف`
+              : `Listening (${secs}s)... Speak now, then click Stop`;
+          }
         }
       };
-      tickServerMic();
-      state.recTimer = setInterval(tickServerMic, 500);
+      pollServerMic();
+      state.recTimer = setInterval(pollServerMic, 350);
       return true;
     } catch (_err) {
       return false;
@@ -991,6 +1005,14 @@
 
     stopSpeaking();
     unlockAudioContext();
+
+    // Primary path on localhost / Raspberry Pi Kiosk: use the direct local PC / USB microphone first!
+    // Avoids silent virtual mics or hung getUserMedia permission dialogs in embedded browser tabs.
+    const isLocalHost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+    if (isLocalHost) {
+      const startedLocal = await startServerMicFallback();
+      if (startedLocal) return;
+    }
 
     // Primary path: 100% offline browser microphone recording -> local Whisper (/api/stt)
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined') {
