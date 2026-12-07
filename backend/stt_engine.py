@@ -1,0 +1,202 @@
+"""Offline Speech-to-Text engine powered by local faster-whisper (CTranslate2 INT8).
+
+Supports both Egyptian/Modern Standard Arabic and English completely offline
+with zero cloud API dependency and zero external ffmpeg binary required.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+import numpy as np
+
+
+def _decode_audio_to_16k_float32(audio_bytes: bytes) -> np.ndarray:
+    """Decode WAV/WebM/Opus/OGG/MP4 bytes to 16 kHz mono float32 numpy array (compatible with PyAV 19+)."""
+    # Fast path for standard RIFF WAV
+    if audio_bytes[:4] == b"RIFF":
+        try:
+            with wave.open(io.BytesIO(audio_bytes), "rb") as wf:
+                sr = wf.getframerate()
+                n_ch = wf.getnchannels()
+                sw = wf.getsampwidth()
+                raw = wf.readframes(wf.getnframes())
+            if sw == 2:
+                pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+                if n_ch > 1:
+                    pcm = pcm.reshape(-1, n_ch).mean(axis=1)
+                if sr != 16000 and len(pcm) > 0:
+                    x_old = np.linspace(0.0, 1.0, len(pcm), endpoint=False)
+                    new_len = max(1, int(round(len(pcm) * 16000.0 / sr)))
+                    x_new = np.linspace(0.0, 1.0, new_len, endpoint=False)
+                    pcm = np.interp(x_new, x_old, pcm).astype(np.float32)
+                return pcm
+        except Exception:
+            pass
+
+    # Universal path using PyAV (handles browser WebM/Opus, OGG, MP4, M4A, MP3, WAV)
+    import av  # type: ignore
+
+    chunks = []
+    resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+    with av.open(io.BytesIO(audio_bytes)) as container:
+        for frame in container.decode(audio=0):
+            for resampled in resampler.resample(frame):
+                arr = resampled.to_ndarray()
+                chunks.append(arr.reshape(-1).astype(np.float32))
+        for resampled in resampler.resample(None):
+            arr = resampled.to_ndarray()
+            chunks.append(arr.reshape(-1).astype(np.float32))
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32)
+
+WHISPER_DIR = Path(__file__).resolve().parent.parent / "data" / "whisper_models"
+WHISPER_MODEL_NAME = os.environ.get("JARVIS_WHISPER_MODEL", "base")
+
+_MODEL_CACHE: Optional[Any] = None
+_MODEL_LOCK = threading.Lock()
+_LAST_ERROR: str = ""
+
+
+def _load_whisper_model() -> Optional[Any]:
+    global _MODEL_CACHE, _LAST_ERROR
+    if _MODEL_CACHE is not None:
+        return _MODEL_CACHE
+    with _MODEL_LOCK:
+        if _MODEL_CACHE is not None:
+            return _MODEL_CACHE
+        try:
+            from faster_whisper import WhisperModel  # type: ignore
+
+            WHISPER_DIR.mkdir(parents=True, exist_ok=True)
+            local_dir = WHISPER_DIR / WHISPER_MODEL_NAME
+            if (local_dir / "model.bin").exists():
+                _MODEL_CACHE = WhisperModel(
+                    str(local_dir),
+                    device="cpu",
+                    compute_type="int8",
+                    cpu_threads=4,
+                    local_files_only=True,
+                )
+            else:
+                _MODEL_CACHE = WhisperModel(
+                    WHISPER_MODEL_NAME,
+                    device="cpu",
+                    compute_type="int8",
+                    download_root=str(WHISPER_DIR),
+                    cpu_threads=4,
+                )
+            _LAST_ERROR = ""
+            return _MODEL_CACHE
+        except Exception as exc:
+            _LAST_ERROR = str(exc)
+            return None
+
+
+def preload_whisper_model() -> bool:
+    """Warm-load local Whisper model into RAM on server startup for sub-second STT."""
+    return _load_whisper_model() is not None
+
+
+def get_stt_capabilities() -> Dict[str, Any]:
+    try:
+        import faster_whisper  # type: ignore  # noqa: F401
+
+        return {
+            "available": True,
+            "engine": "faster_whisper",
+            "model": WHISPER_MODEL_NAME,
+            "loaded": _MODEL_CACHE is not None,
+            "error": _LAST_ERROR or None,
+        }
+    except Exception as exc:
+        return {
+            "available": False,
+            "engine": "browser_only",
+            "model": None,
+            "loaded": False,
+            "error": str(exc),
+        }
+
+
+def transcribe_audio_bytes(
+    audio_bytes: bytes,
+    filename: str = "recording.webm",
+    lang_hint: str = "auto",
+) -> Dict[str, Any]:
+    """Transcribe browser-recorded audio bytes (WebM/WAV/OGG) into text 100% offline."""
+    t0 = time.perf_counter()
+    if not audio_bytes or len(audio_bytes) < 200:
+        return {"ok": False, "error": "Recording was too short. Please speak clearly and try again."}
+
+    model = _load_whisper_model()
+    if model is None:
+        return {
+            "ok": False,
+            "error": f"Offline Whisper STT model is not ready yet ({_LAST_ERROR or 'loading'}).",
+        }
+
+    ext = Path(filename or "recording.webm").suffix.lower()
+    if ext not in {".wav", ".webm", ".ogg", ".mp3", ".m4a", ".mp4"}:
+        ext = ".webm"
+
+    hint = (lang_hint or "auto").strip().lower()
+    language: Optional[str] = None
+    if hint.startswith("ar"):
+        language = "ar"
+    elif hint.startswith("en"):
+        language = "en"
+
+    campus_prompt = (
+        "جامعة MSA، قاعة C111، قاعة B205، غرفة K108، مبنى A، مبنى B، مبنى C، فود كورت، شؤون الطلاب، المصاريف الدراسية، كلية الهندسة، علوم الحاسب، طب الأسنان."
+        if language == "ar"
+        else "MSA University, Room C111, B205, K108, Building C, Student Affairs, food court, tuition fees, Faculty of Engineering, Computer Science, Dentistry, ELPT."
+    )
+
+    try:
+        audio_arr = _decode_audio_to_16k_float32(audio_bytes)
+        if audio_arr.size < 800:
+            return {
+                "ok": False,
+                "error": "Recording was too short. Please speak clearly and try again.",
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+
+        segments, info = model.transcribe(
+            audio_arr,
+            language=language,
+            beam_size=1,
+            best_of=1,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 350},
+            initial_prompt=campus_prompt,
+        )
+        text = " ".join(seg.text.strip() for seg in segments if seg.text and seg.text.strip()).strip()
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        if not text:
+            return {
+                "ok": False,
+                "error": "No speech detected in the recording. Please speak closer to the microphone.",
+                "latency_ms": latency_ms,
+            }
+        return {
+            "ok": True,
+            "text": text,
+            "language": getattr(info, "language", language or "en"),
+            "latency_ms": latency_ms,
+            "engine": f"faster_whisper:{WHISPER_MODEL_NAME}",
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"Audio transcription failed: {exc}",
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+        }

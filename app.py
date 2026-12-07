@@ -37,6 +37,7 @@ from backend.dataset_builder import (
 )
 from backend.parsers import ALLOWED_EXTENSIONS, clean_text, detect_language, parse_uploaded_file
 from backend.rag_engine import EdgeRAGEngine, warmup_ollama
+from backend.stt_engine import get_stt_capabilities, preload_whisper_model, transcribe_audio_bytes
 from backend.tts_engine import get_tts_capabilities, preload_piper_voices, synthesize_wav
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -57,9 +58,13 @@ RAG_ENGINE = EdgeRAGEngine(CHROMA_DIR)
 
 
 def _background_warmup() -> None:
-    """Warm-load Qwen 2.5 1.5B, nomic-embed-text, and Piper Arabic/English neural voices in background."""
+    """Warm-load Qwen 2.5 1.5B, nomic-embed-text, Piper TTS, and Whisper STT in background."""
     try:
         preload_piper_voices()
+    except Exception:
+        pass
+    try:
+        preload_whisper_model()
     except Exception:
         pass
     try:
@@ -175,6 +180,7 @@ def api_health() -> Response:
             "chromadb": check_chroma_status(),
             "rag": RAG_ENGINE.status,
             "tts": get_tts_capabilities(),
+            "stt": get_stt_capabilities(),
             "stats": _compute_stats(store),
         }
     )
@@ -195,6 +201,21 @@ def api_tts() -> Response | tuple[Response, int]:
     if not wav_bytes:
         return jsonify({"error": "Offline server TTS is unavailable for this voice. Browser speech synthesis will be used instead."}), 503
     return Response(wav_bytes, mimetype="audio/wav")
+
+
+@app.route("/api/stt", methods=["POST"])
+def api_stt() -> tuple[Response, int]:
+    """Transcribe microphone audio (WebM/WAV/OGG) into Arabic or English text 100% offline via faster-whisper."""
+    lang = clean_text(str(request.form.get("lang", "auto"))) or "auto"
+    audio_file = request.files.get("audio")
+    if audio_file is not None:
+        audio_bytes = audio_file.read()
+        filename = audio_file.filename or "recording.webm"
+    else:
+        audio_bytes = request.get_data() or b""
+        filename = "recording.webm"
+    result = transcribe_audio_bytes(audio_bytes, filename=filename, lang_hint=lang)
+    return jsonify(result), (200 if result.get("ok") else 400)
 
 
 @app.route("/api/dataset", methods=["GET"])

@@ -23,6 +23,12 @@
     avatarState: 'idle',
     listening: false,
     recognition: null,
+    mediaRecorder: null,
+    mediaStream: null,
+    recChunks: [],
+    recTimer: null,
+    recSilenceRaf: null,
+    recAudioCtx: null,
     activeAudio: null,
     activeAudioUrl: null,
     audioCtx: null,
@@ -798,14 +804,226 @@
     });
   }
 
-  /* ---------- Voice-to-Text (Speech Recognition) ---------- */
+  /* ---------- Voice-to-Text (100% Offline Browser Mic Recorder -> Local Whisper /api/stt) ---------- */
   function resolveSpeechLang() {
     const selected = els.sttLang ? els.sttLang.value : 'auto';
     if (selected && selected !== 'auto') return selected;
-    return state.lang === 'ar' ? 'ar-EG' : 'en-US';
+    return state.lang === 'ar' ? 'ar' : 'en';
   }
 
-  function toggleAvatarMic() {
+  function cleanupMicResources() {
+    state.listening = false;
+    if (state.recTimer) {
+      clearInterval(state.recTimer);
+      state.recTimer = null;
+    }
+    if (state.recSilenceRaf) {
+      cancelAnimationFrame(state.recSilenceRaf);
+      state.recSilenceRaf = null;
+    }
+    if (state.recAudioCtx) {
+      try { state.recAudioCtx.close(); } catch (_e) {}
+      state.recAudioCtx = null;
+    }
+    if (state.mediaStream) {
+      try {
+        state.mediaStream.getTracks().forEach((tr) => tr.stop());
+      } catch (_e) {}
+      state.mediaStream = null;
+    }
+    state.mediaRecorder = null;
+    if (els.avatarMicBtn) els.avatarMicBtn.classList.remove('is-active');
+    if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStart;
+  }
+
+  function pickRecorderMimeType() {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+  }
+
+  async function sendRecordingToWhisper(blob, mimeType) {
+    const isArUi = state.lang === 'ar';
+    if (!blob || blob.size < 300) {
+      if (els.avatarLiveTranscript) {
+        els.avatarLiveTranscript.textContent = isArUi
+          ? 'التسجيل قصير جداً — اضغط وتحدث بوضوح.'
+          : 'Recording was too short — tap Speak and talk clearly.';
+      }
+      setAvatarState('idle');
+      return;
+    }
+
+    setAvatarState('thinking');
+    if (els.avatarLiveTranscript) {
+      els.avatarLiveTranscript.textContent = isArUi
+        ? 'جاري تحويل الصوت إلى نص محلياً (Whisper)...'
+        : 'Transcribing offline with Whisper...';
+    }
+
+    try {
+      const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'm4a' : 'webm';
+      const fd = new FormData();
+      fd.append('audio', blob, `jarvis_voice.${ext}`);
+      fd.append('lang', resolveSpeechLang());
+
+      const res = await fetch('/api/stt', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.text) {
+        if (els.avatarLiveTranscript) {
+          els.avatarLiveTranscript.textContent = data.error || (isArUi
+            ? 'لم أتمكن من سماع صوت واضح، حاول مرة أخرى.'
+            : 'Could not hear clear speech — please try again.');
+        }
+        setAvatarState('idle');
+        return;
+      }
+
+      const transcript = data.text.trim();
+      if (els.avatarLiveTranscript) {
+        els.avatarLiveTranscript.textContent = transcript;
+      }
+      if (els.avatarChatInput) {
+        els.avatarChatInput.value = '';
+      }
+      askAvatar(transcript);
+    } catch (_err) {
+      if (els.avatarLiveTranscript) {
+        els.avatarLiveTranscript.textContent = isArUi
+          ? 'تعذر الاتصال بمحرك تحويل الصوت المحلي.'
+          : 'Could not reach the local offline Whisper endpoint.';
+      }
+      setAvatarState('idle');
+    }
+  }
+
+  async function toggleAvatarMic() {
+    const isArUi = state.lang === 'ar';
+
+    // If currently recording with MediaRecorder, stop immediately to transcribe
+    if (state.listening && state.mediaRecorder && state.mediaRecorder.state === 'recording') {
+      try { state.mediaRecorder.stop(); } catch (_e) { cleanupMicResources(); setAvatarState('idle'); }
+      return;
+    }
+    if (state.listening && state.recognition) {
+      try { state.recognition.stop(); } catch (_e) {}
+      return;
+    }
+
+    stopSpeaking();
+    unlockAudioContext();
+
+    // Primary path: 100% offline browser microphone recording -> local Whisper (/api/stt)
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined') {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        const mimeType = pickRecorderMimeType();
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+        state.mediaStream = stream;
+        state.mediaRecorder = recorder;
+        state.recChunks = [];
+        state.listening = true;
+        setAvatarState('listening');
+        if (els.avatarMicBtn) els.avatarMicBtn.classList.add('is-active');
+        if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStop;
+
+        const startedAt = Date.now();
+        const updateTimer = () => {
+          const secs = Math.floor((Date.now() - startedAt) / 1000);
+          if (els.avatarLiveTranscript) {
+            els.avatarLiveTranscript.textContent = isArUi
+              ? `جاري الاستماع (${secs} ث)... تحدث الآن ثم اضغط إيقاف`
+              : `Listening (${secs}s)... Speak now, then click Stop`;
+          }
+          // Safety cap at 15 seconds per voice query
+          if (secs >= 15 && state.mediaRecorder && state.mediaRecorder.state === 'recording') {
+            try { state.mediaRecorder.stop(); } catch (_e) {}
+          }
+        };
+        updateTimer();
+        state.recTimer = setInterval(updateTimer, 500);
+
+        // Auto-stop after 1.8s of silence once speech is detected
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            const recCtx = new AC();
+            state.recAudioCtx = recCtx;
+            const micSrc = recCtx.createMediaStreamSource(stream);
+            const analyser = recCtx.createAnalyser();
+            analyser.fftSize = 512;
+            micSrc.connect(analyser);
+            const buf = new Uint8Array(analyser.frequencyBinCount);
+            let heardSpeech = false;
+            let lastLoudTs = Date.now();
+            const monitorSilence = () => {
+              if (!state.listening || !state.mediaRecorder || state.mediaRecorder.state !== 'recording') return;
+              analyser.getByteTimeDomainData(buf);
+              let sum = 0;
+              for (let i = 0; i < buf.length; i += 1) {
+                const v = (buf[i] - 128) / 128;
+                sum += v * v;
+              }
+              const rms = Math.sqrt(sum / buf.length);
+              if (rms > 0.025) {
+                heardSpeech = true;
+                lastLoudTs = Date.now();
+              } else if (heardSpeech && Date.now() - lastLoudTs > 1800) {
+                try { state.mediaRecorder.stop(); } catch (_e) {}
+                return;
+              }
+              state.recSilenceRaf = requestAnimationFrame(monitorSilence);
+            };
+            state.recSilenceRaf = requestAnimationFrame(monitorSilence);
+          }
+        } catch (_e) {
+          // Manual stop still works even if silence monitor cannot attach
+        }
+
+        recorder.ondataavailable = (evt) => {
+          if (evt.data && evt.data.size > 0) state.recChunks.push(evt.data);
+        };
+        recorder.onstop = () => {
+          const finalType = recorder.mimeType || mimeType || 'audio/webm';
+          const blob = new Blob(state.recChunks, { type: finalType });
+          state.recChunks = [];
+          cleanupMicResources();
+          sendRecordingToWhisper(blob, finalType);
+        };
+        recorder.onerror = () => {
+          cleanupMicResources();
+          setAvatarState('idle');
+          if (els.avatarLiveTranscript) {
+            els.avatarLiveTranscript.textContent = isArUi
+              ? 'حدث خطأ أثناء التسجيل من الميكروفون.'
+              : 'Microphone recording error occurred.';
+          }
+        };
+
+        recorder.start(250);
+        return;
+      } catch (err) {
+        cleanupMicResources();
+        setAvatarState('idle');
+        const errName = (err && err.name) ? err.name : '';
+        let msg = isArUi
+          ? 'تم حظر الميكروفون — اسمح بصلاحية الميكروفون أو افتح http://127.0.0.1:5050/edge في Chrome أو Edge.'
+          : 'Microphone access blocked — allow mic permission or open http://127.0.0.1:5050/edge in Chrome/Edge.';
+        if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          msg = isArUi
+            ? 'لم يتم العثور على ميكروفون متصل بالجهاز.'
+            : 'No microphone device found on this computer.';
+        }
+        if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = msg;
+        if (!isStandaloneKiosk) showBanner(msg, 'error');
+        return;
+      }
+    }
+
+    // Fallback: Browser Web Speech API (if MediaRecorder unavailable)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = dict().errNoSpeech;
@@ -813,14 +1031,8 @@
       return;
     }
 
-    if (state.listening && state.recognition) {
-      state.recognition.stop();
-      return;
-    }
-
-    stopSpeaking();
     const rec = new SpeechRec();
-    rec.lang = resolveSpeechLang();
+    rec.lang = state.lang === 'ar' ? 'ar-EG' : 'en-US';
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     state.recognition = rec;
@@ -834,28 +1046,25 @@
       let interim = '';
       for (let i = evt.resultIndex; i < evt.results.length; i += 1) {
         const piece = evt.results[i][0].transcript;
-        if (evt.results[i].isFinal) {
-          finalTranscript += piece;
-        } else {
-          interim += piece;
-        }
+        if (evt.results[i].isFinal) finalTranscript += piece;
+        else interim += piece;
       }
       const preview = (finalTranscript || interim).trim();
-      if (preview && els.avatarLiveTranscript) {
-        els.avatarLiveTranscript.textContent = preview;
-      }
-      if (preview && els.avatarChatInput) {
-        els.avatarChatInput.value = preview;
-      }
+      if (preview && els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = preview;
+      if (preview && els.avatarChatInput) els.avatarChatInput.value = preview;
     };
-
-    rec.onerror = () => {
+    rec.onerror = (evt) => {
       state.listening = false;
       if (els.avatarMicBtn) els.avatarMicBtn.classList.remove('is-active');
       if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStart;
       setAvatarState('idle');
+      if (els.avatarLiveTranscript) {
+        const code = (evt && evt.error) ? evt.error : 'mic error';
+        els.avatarLiveTranscript.textContent = isArUi
+          ? `تعذر التسجيل (${code}) — افتح الصفحة في Chrome أو Edge.`
+          : `Voice recording failed (${code}) — open http://127.0.0.1:5050/edge in Chrome/Edge.`;
+      }
     };
-
     rec.onend = () => {
       state.listening = false;
       if (els.avatarMicBtn) els.avatarMicBtn.classList.remove('is-active');
@@ -868,7 +1077,6 @@
         setAvatarState('idle');
       }
     };
-
     rec.start();
   }
 
