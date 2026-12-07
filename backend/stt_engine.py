@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import tempfile
 import threading
 import time
@@ -278,6 +279,26 @@ def get_stt_capabilities() -> Dict[str, Any]:
         }
 
 
+def _clean_stt_transcript(text: str, language: Optional[str]) -> str:
+    """Fix common Whisper phonetic quirks for Egyptian/MSA Arabic campus terms."""
+    out = (text or "").strip()
+    if not out:
+        return out
+    if language == "ar" or re.search(r"[\u0600-\u06FF]", out):
+        fixes = [
+            (r"\bفي\s+نقاع[ةه]\b", "فين قاعة"),
+            (r"\bفينقاع[ةه]\b", "فين قاعة"),
+            (r"\bفوت\s*كورت\b", "فود كورت"),
+            (r"\bفودكورت\b", "فود كورت"),
+            (r"\b(?:إم|ام)\s*(?:إس|اس)\s*(?:إيه|ايه|أي|اي)\b", "MSA"),
+            (r"\bام\s*اس\s*ايه\b", "MSA"),
+            (r"\bشئون\s+الطلاب\b", "شؤون الطلاب"),
+        ]
+        for pat, rep in fixes:
+            out = re.sub(pat, rep, out, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", out).strip()
+
+
 def transcribe_float32_audio(
     audio_arr: np.ndarray,
     lang_hint: str = "auto",
@@ -306,7 +327,7 @@ def transcribe_float32_audio(
         language = "en"
 
     campus_prompt = (
-        "جامعة MSA، قاعة C111، قاعة B205، غرفة K108، مبنى A، مبنى B، مبنى C، فود كورت، شؤون الطلاب، المصاريف الدراسية، كلية الهندسة، علوم الحاسب، طب الأسنان."
+        "فين قاعة C111؟ فين قاعة B205؟ فين غرفة الأتوبيس K108؟ ما هي مطاعم الفود كورت؟ ما هي كليات جامعة MSA؟ ما هي المصاريف الدراسية؟ فين شؤون الطلاب؟ فين المكتبة؟ كلية الهندسة، علوم الحاسب، طب الأسنان."
         if language == "ar"
         else "MSA University, Room C111, B205, K108, Building C, Student Affairs, food court, tuition fees, Faculty of Engineering, Computer Science, Dentistry, ELPT."
     )
@@ -329,7 +350,7 @@ def transcribe_float32_audio(
         segments, info = model.transcribe(
             arr,
             language=language,
-            beam_size=1,
+            beam_size=2 if language == "ar" else 1,
             best_of=1,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 350},
@@ -342,7 +363,7 @@ def transcribe_float32_audio(
             for seg in segments
             if seg.text and seg.text.strip() and getattr(seg, "no_speech_prob", 0.0) < 0.70
         ]
-        text = " ".join(kept).strip()
+        text = _clean_stt_transcript(" ".join(kept), language=language)
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         if not text:
             return {

@@ -192,7 +192,7 @@
       </div>
 
       <form id="avatar-chat-form" class="edge-input-bar" novalidate>
-        <button type="button" id="avatar-mic-btn" class="btn btn-secondary button-md edge-mic-btn" aria-label="Speak to Jarvis">
+        <button type="button" id="avatar-mic-btn" class="btn btn-secondary button-md edge-mic-btn" aria-label="Speak to Jarvis in English or current language">
           <svg width="18" height="18" viewBox="0 0 256 256" fill="none" aria-hidden="true">
             <rect x="88" y="24" width="80" height="128" rx="40" stroke="currentColor" stroke-width="18"/>
             <path d="M200 128A72 72 0 0 1 56 128" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
@@ -200,6 +200,10 @@
           </svg>
           <span id="avatar-mic-label" data-i18n="avatarMicStart">Speak to Jarvis</span>
           <kbd class="caption-5 font-mono" style="padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.72; margin-inline-start: 4px;">K</kbd>
+        </button>
+        <button type="button" id="avatar-mic-ar-btn" class="btn btn-secondary button-md edge-mic-btn" aria-label="Speak to Jarvis in Arabic (Hold L)" title="Hold L or click to speak Arabic">
+          <span id="avatar-mic-ar-label">عربي</span>
+          <kbd class="caption-5 font-mono" style="padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.72; margin-inline-start: 4px;">L</kbd>
         </button>
         <input type="text" id="avatar-chat-input" class="input-control body-5 edge-chat-input" placeholder="Ask Jarvis in Arabic or English..." required>
         <button type="submit" id="avatar-send-btn" class="btn btn-primary button-md" data-i18n="btnAsk">Ask Jarvis</button>

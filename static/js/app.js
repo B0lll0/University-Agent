@@ -23,8 +23,10 @@
     avatarState: 'idle',
     listening: false,
     usingServerMic: false,
+    activeMicLang: '',
     pttKeyDownAt: 0,
     pttActive: false,
+    pttKeyCode: '',
     recognition: null,
     mediaRecorder: null,
     mediaStream: null,
@@ -62,6 +64,8 @@
     avatarLiveTranscript: document.getElementById('avatar-live-transcript'),
     avatarMicBtn: document.getElementById('avatar-mic-btn'),
     avatarMicLabel: document.getElementById('avatar-mic-label'),
+    avatarMicArBtn: document.getElementById('avatar-mic-ar-btn'),
+    avatarMicArLabel: document.getElementById('avatar-mic-ar-label'),
     entryGate: document.getElementById('entry-gate'),
     sttLang: document.getElementById('stt-lang'),
     ttsEngine: document.getElementById('tts-engine'),
@@ -807,8 +811,9 @@
     });
   }
 
-  /* ---------- Voice-to-Text (100% Offline Browser Mic Recorder -> Local Whisper /api/stt) ---------- */
+  /* ---------- Voice-to-Text (100% Offline Browser Mic / Direct PC Mic -> Local Whisper /api/stt) ---------- */
   function resolveSpeechLang() {
+    if (state.activeMicLang) return state.activeMicLang;
     const selected = els.sttLang ? els.sttLang.value : 'auto';
     if (selected && selected !== 'auto') return selected;
     return state.lang === 'ar' ? 'ar' : 'en';
@@ -837,7 +842,9 @@
     }
     state.mediaRecorder = null;
     if (els.avatarMicBtn) els.avatarMicBtn.classList.remove('is-active');
+    if (els.avatarMicArBtn) els.avatarMicArBtn.classList.remove('is-active');
     if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStart;
+    if (els.avatarMicArLabel) els.avatarMicArLabel.textContent = 'عربي';
   }
 
   function pickRecorderMimeType() {
@@ -948,38 +955,40 @@
   }
 
   async function stopServerMicAndTranscribe(timedOut = false) {
-    const isArUi = state.lang === 'ar';
+    const langToUse = resolveSpeechLang();
+    const isArMic = langToUse.startsWith('ar');
     cleanupMicResources();
+    state.activeMicLang = '';
     updateMicWaveBars(0);
     playSiriChime('stop');
     if (timedOut) {
-      fetch('/api/stt/mic/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: resolveSpeechLang() }) }).catch(() => {});
+      fetch('/api/stt/mic/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: langToUse }) }).catch(() => {});
       if (els.avatarLiveTranscript) {
-        els.avatarLiveTranscript.textContent = isArUi
-          ? 'لم أسمع صوتاً — اضغط على جارفيس أو «تحدث مع جارفيس» وحاول مجدداً.'
-          : 'Didn’t hear anything — tap Jarvis or Speak to try again.';
+        els.avatarLiveTranscript.textContent = isArMic
+          ? 'لم أسمع صوتاً — اضغط L للعربية أو K للإنجليزية وحاول مجدداً.'
+          : 'Didn’t hear anything — hold K (EN) or L (Arabic) to try again.';
       }
       setAvatarState('idle');
       return;
     }
     setAvatarState('thinking');
     if (els.avatarLiveTranscript) {
-      els.avatarLiveTranscript.textContent = isArUi
-        ? 'جاري فهم سؤالك...'
+      els.avatarLiveTranscript.textContent = isArMic
+        ? 'جاري تحويل كلامك العربي إلى نص...'
         : 'Understanding your question...';
     }
     try {
       const res = await fetch('/api/stt/mic/stop', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lang: resolveSpeechLang() }),
+        body: JSON.stringify({ lang: langToUse }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok || !data.text) {
         if (els.avatarLiveTranscript) {
-          els.avatarLiveTranscript.textContent = data.error || (isArUi
-            ? 'لم أتمكن من سماع صوت واضح، اضغط وتحدث مرة أخرى.'
-            : 'Could not hear clear speech — tap Speak and try again.');
+          els.avatarLiveTranscript.textContent = data.error || (isArMic
+            ? 'لم أتمكن من سماع صوت واضح، اضغط L وتحدث بالعربية مرة أخرى.'
+            : 'Could not hear clear speech — hold K and try again.');
         }
         setAvatarState('idle');
         return;
@@ -990,7 +999,7 @@
       askAvatar(transcript);
     } catch (_err) {
       if (els.avatarLiveTranscript) {
-        els.avatarLiveTranscript.textContent = isArUi
+        els.avatarLiveTranscript.textContent = isArMic
           ? 'تعذر الاتصال بمحرك الميكروفون المحلي.'
           : 'Could not reach the local offline Whisper endpoint.';
       }
@@ -999,7 +1008,8 @@
   }
 
   async function startServerMicFallback() {
-    const isArUi = state.lang === 'ar';
+    const langToUse = resolveSpeechLang();
+    const isArMic = langToUse.startsWith('ar');
     try {
       const res = await fetch('/api/stt/mic/start', { method: 'POST' });
       const data = await res.json();
@@ -1008,38 +1018,50 @@
       state.usingServerMic = true;
       setAvatarState('listening');
       playSiriChime('start');
-      if (els.avatarMicBtn) els.avatarMicBtn.classList.add('is-active');
-      if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStop;
+      if (isArMic && els.avatarMicArBtn) {
+        els.avatarMicArBtn.classList.add('is-active');
+        if (els.avatarMicArLabel) els.avatarMicArLabel.textContent = 'إيقاف';
+      } else {
+        if (els.avatarMicBtn) els.avatarMicBtn.classList.add('is-active');
+        if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStop;
+      }
 
       let stopping = false;
+      let inFlight = false;
       const pollServerMic = async () => {
-        if (!state.listening || !state.usingServerMic || stopping) return;
+        if (!state.listening || !state.usingServerMic || stopping || inFlight) return;
+        inFlight = true;
         try {
           const stRes = await fetch('/api/stt/mic/status');
           const st = await stRes.json();
           const heard = Boolean(st && st.heard_speech);
           updateMicWaveBars(st ? st.level : 0);
           if (els.avatarLiveTranscript) {
-            els.avatarLiveTranscript.textContent = isArUi
-              ? (heard ? 'أسمعك الآن... توقف عند انتهاء سؤالك' : 'أستمع إليك الآن... تحدث وسأجيبك تلقائياً')
-              : (heard ? 'Hearing you... pause when finished' : 'Listening... Speak now (auto-sends when you pause)');
+            els.avatarLiveTranscript.textContent = isArMic
+              ? (heard ? 'أسمعك بالعربية الآن... اترك L أو توقف عند الانتهاء' : 'أستمع للعربية الآن... تحدث وسأحولها لنص تلقائياً')
+              : (heard ? 'Hearing you... release K or pause when finished' : 'Listening... Speak now (release K or pause)');
           }
           if (st && st.should_stop) {
             stopping = true;
             await stopServerMicAndTranscribe(Boolean(st.timed_out));
           }
-        } catch (_e) {}
+        } catch (_e) {
+        } finally {
+          inFlight = false;
+        }
       };
       pollServerMic();
-      state.recTimer = setInterval(pollServerMic, 150);
+      state.recTimer = setInterval(pollServerMic, 200);
       return true;
     } catch (_err) {
       return false;
     }
   }
 
-  async function toggleAvatarMic() {
-    const isArUi = state.lang === 'ar';
+  async function toggleAvatarMic(forcedLang = '') {
+    // Handle DOM click Event accidentally passed as first argument
+    const cleanForced = typeof forcedLang === 'string' ? forcedLang.trim().toLowerCase() : '';
+    const isArUi = cleanForced ? cleanForced.startsWith('ar') : state.lang === 'ar';
 
     // Stop active local PC/kiosk mic capture if running
     if (state.listening && state.usingServerMic) {
@@ -1057,6 +1079,7 @@
       return;
     }
 
+    state.activeMicLang = cleanForced;
     stopSpeaking();
     unlockAudioContext();
 
@@ -1846,53 +1869,64 @@
     });
 
     /* Avatar & Multimodal Voice bindings */
-    if (els.avatarMicBtn) els.avatarMicBtn.addEventListener('click', toggleAvatarMic);
+    if (els.avatarMicBtn) els.avatarMicBtn.addEventListener('click', () => toggleAvatarMic(''));
+    if (els.avatarMicArBtn) els.avatarMicArBtn.addEventListener('click', () => toggleAvatarMic('ar'));
     const jarvisOrb = document.querySelector('.jarvis-figure-wrap');
     if (jarvisOrb) {
       jarvisOrb.style.cursor = 'pointer';
-      jarvisOrb.setAttribute('title', 'Tap Jarvis or hold K to speak');
-      jarvisOrb.addEventListener('click', toggleAvatarMic);
+      jarvisOrb.setAttribute('title', 'Tap Jarvis, hold K (EN), or hold L (Arabic) to speak');
+      jarvisOrb.addEventListener('click', () => toggleAvatarMic(''));
     }
 
-    /* Push-to-Talk & 1-Click Keyboard Shortcut: Hold K (or tap K) to record & convert speech to text */
+    /* Push-to-Talk & 1-Click Keyboard Shortcuts:
+       - K (or physical KeyK): Speak in current language (EN by default, AR when UI is عربي)
+       - L (or physical KeyL): Always speak in Arabic (even when UI is English!) */
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
       const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || (document.activeElement && document.activeElement.isContentEditable);
       if (e.key === 'Escape') {
         if (state.listening) {
-          toggleAvatarMic();
+          toggleAvatarMic('');
         } else {
           stopSpeaking();
         }
         return;
       }
       if (isTyping) return;
-      if (e.key === 'k' || e.key === 'K' || e.code === 'KeyK') {
+      const isKeyK = e.key === 'k' || e.key === 'K' || e.code === 'KeyK';
+      const isKeyL = e.key === 'l' || e.key === 'L' || e.code === 'KeyL';
+      if (isKeyK || isKeyL) {
         if (e.repeat) return;
         e.preventDefault();
         if (state.listening) {
           state.pttActive = false;
           state.pttKeyDownAt = 0;
-          toggleAvatarMic();
+          state.pttKeyCode = '';
+          toggleAvatarMic('');
           return;
         }
         state.pttActive = true;
         state.pttKeyDownAt = Date.now();
-        toggleAvatarMic();
+        state.pttKeyCode = isKeyL ? 'KeyL' : 'KeyK';
+        toggleAvatarMic(isKeyL ? 'ar' : '');
       }
     });
 
     document.addEventListener('keyup', (e) => {
       if (!state.pttActive) return;
-      if (e.key === 'k' || e.key === 'K' || e.code === 'KeyK') {
+      const isKeyK = e.key === 'k' || e.key === 'K' || e.code === 'KeyK';
+      const isKeyL = e.key === 'l' || e.key === 'L' || e.code === 'KeyL';
+      const matchesActive = (state.pttKeyCode === 'KeyL' && isKeyL) || (state.pttKeyCode === 'KeyK' && isKeyK);
+      if (matchesActive) {
         const heldMs = Date.now() - (state.pttKeyDownAt || 0);
         state.pttActive = false;
         state.pttKeyDownAt = 0;
+        state.pttKeyCode = '';
         // If held >= 350ms (Push-to-Talk walkie-talkie style), release immediately stops & transcribes!
         // If quick-tapped (< 350ms), stays in hands-free Siri mode until silence auto-stop or next tap.
         if (heldMs >= 350 && state.listening) {
-          toggleAvatarMic();
+          toggleAvatarMic('');
         }
       }
     });
