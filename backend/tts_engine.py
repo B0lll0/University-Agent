@@ -87,6 +87,19 @@ def get_tts_capabilities() -> Dict[str, object]:
 def _prepare_speech_text(text: str, is_ar: bool) -> str:
     """Clean markdown/symbols so Arabic & English neural voices speak smoothly without spelling out tokens."""
     t = text or ""
+
+    # If the answer is a long multi-row table/directory (e.g. 11 faculties or 11-faculty tuition fees table),
+    # speak the intro + closing prompt concisely (~5s) instead of droning through dozens of table numbers for 45s.
+    bullet_lines = [ln.strip() for ln in t.splitlines() if ln.strip().startswith(("•", "-", "*"))]
+    if len(bullet_lines) >= 5 and len(t) > 360:
+        non_bullets = [ln.strip() for ln in t.splitlines() if ln.strip() and not ln.strip().startswith(("•", "-", "*"))]
+        intro = non_bullets[0].rstrip(":") if non_bullets else ""
+        outro = non_bullets[-1].rstrip(":") if len(non_bullets) >= 2 else ""
+        if intro and outro and intro != outro:
+            t = f"{intro}. {outro}"
+        elif intro:
+            t = f"{intro}، التفاصيل الكاملة معروضة أمامك على الشاشة." if is_ar else f"{intro}. The full details are shown on screen."
+
     # Remove markdown formatting & bullet symbols
     t = re.sub(r"[`*_#>\[\]]+", " ", t)
     t = re.sub(r"[•·|]+", "، " if is_ar else ", ", t)
@@ -117,13 +130,13 @@ def _prepare_speech_text(text: str, is_ar: bool) -> str:
         # Collapse double punctuation (e.g. ": ، " from heading + first bullet) so Piper does not insert extra long pauses
         t = re.sub(r":\s*[،,]+", ": ", t)
         t = re.sub(r"[،,]+\s*[،,]+", "، ", t)
-        # Keep spoken Arabic concise and natural (first ~520 chars up to sentence end)
+        # Keep spoken Arabic concise and natural (first ~320 chars up to sentence/item end so long tables don't drag)
         t = re.sub(r"\s+", " ", t).strip()
-        if len(t) > 520:
-            cut = t[:520]
+        if len(t) > 320:
+            cut = t[:320]
             for sep in (". ", "، ", "؟ ", "\n"):
                 idx = cut.rfind(sep)
-                if idx > 220:
+                if idx > 140:
                     cut = cut[: idx + 1]
                     break
             t = cut.strip()
@@ -146,11 +159,11 @@ def _prepare_speech_text(text: str, is_ar: bool) -> str:
     t = re.sub(r"\([\u0600-\u06FF\s\d\-،؟!]+\)", "", t)
     t = re.sub(r"[\u0600-\u06FF]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    if len(t) > 560:
-        cut = t[:560]
+    if len(t) > 360:
+        cut = t[:360]
         for sep in (". ", "? ", ", "):
             idx = cut.rfind(sep)
-            if idx > 240:
+            if idx > 160:
                 cut = cut[: idx + 1]
                 break
         t = cut.strip()
@@ -162,8 +175,8 @@ def synthesize_wav(text: str, lang: str = "en", rate: float = 1.0) -> Optional[b
     raw = text or ""
     ar_chars = len(re.findall(r"[\u0600-\u06FF]", raw))
     en_chars = len(re.findall(r"[A-Za-z]", raw))
-    # Decide language by dominant script (prevents a single parenthetical Arabic word from forcing Arabic voice on English text)
-    if ar_chars >= 3 and ar_chars > en_chars:
+    # Decide language by dominant script (handles Arabic answers with English parentheticals AND English with stray Arabic)
+    if (ar_chars >= 3 and ar_chars > en_chars) or (ar_chars >= 20 and ar_chars >= en_chars * 0.35):
         is_ar = True
     elif en_chars >= 3 and en_chars > ar_chars:
         is_ar = False

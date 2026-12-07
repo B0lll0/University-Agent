@@ -24,8 +24,14 @@
     listening: false,
     recognition: null,
     activeAudio: null,
+    activeAudioUrl: null,
     audioCtx: null,
     lipSyncRaf: null,
+    askSeq: 0,
+    askAbortController: null,
+    activeStreamingRow: null,
+    speechSeq: 0,
+    ttsAbortController: null,
   };
 
   const els = {
@@ -282,12 +288,33 @@
     }
   }
 
-  function startLipSyncFromAudio(audioEl) {
+  function startLipSyncFromAudio(audioEl, mySeq) {
     stopLipSync();
     const mouthEl = document.getElementById('jarvis-mouth-open');
     if (!mouthEl) return;
+
+    const runFallbackMouth = () => {
+      let phase = 0;
+      const tickFallback = () => {
+        if (mySeq !== state.speechSeq || !state.activeAudio || state.activeAudio.paused || state.activeAudio.ended) {
+          stopLipSync();
+          return;
+        }
+        phase += 0.28;
+        const ry = 4.2 + Math.abs(Math.sin(phase)) * 6.5;
+        mouthEl.setAttribute('ry', ry.toFixed(1));
+        state.lipSyncRaf = requestAnimationFrame(tickFallback);
+      };
+      state.lipSyncRaf = requestAnimationFrame(tickFallback);
+    };
+
     const ctx = unlockAudioContext();
-    if (!ctx) return;
+    // Only route through Web Audio AnalyserNode if AudioContext is actively running;
+    // otherwise keep direct HTMLAudio output so browser autoplay suspension can NEVER mute speech!
+    if (!ctx || ctx.state !== 'running') {
+      runFallbackMouth();
+      return;
+    }
     try {
       const src = ctx.createMediaElementSource(audioEl);
       const analyser = ctx.createAnalyser();
@@ -296,7 +323,7 @@
       analyser.connect(ctx.destination);
       const data = new Uint8Array(analyser.frequencyBinCount);
       const tick = () => {
-        if (!state.activeAudio || state.activeAudio.paused || state.activeAudio.ended) {
+        if (mySeq !== state.speechSeq || !state.activeAudio || state.activeAudio.paused || state.activeAudio.ended) {
           stopLipSync();
           return;
         }
@@ -313,30 +340,32 @@
       };
       state.lipSyncRaf = requestAnimationFrame(tick);
     } catch (_err) {
-      // Fallback gentle pulse if MediaElementSource cannot attach
-      let phase = 0;
-      const tickFallback = () => {
-        if (!state.activeAudio || state.activeAudio.paused || state.activeAudio.ended) {
-          stopLipSync();
-          return;
-        }
-        phase += 0.28;
-        const ry = 4.2 + Math.abs(Math.sin(phase)) * 6.5;
-        mouthEl.setAttribute('ry', ry.toFixed(1));
-        state.lipSyncRaf = requestAnimationFrame(tickFallback);
-      };
-      state.lipSyncRaf = requestAnimationFrame(tickFallback);
+      runFallbackMouth();
     }
   }
 
   function stopSpeaking() {
+    state.speechSeq += 1;
+    if (state.ttsAbortController) {
+      try { state.ttsAbortController.abort(); } catch (_e) {}
+      state.ttsAbortController = null;
+    }
     stopLipSync();
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     if (state.activeAudio) {
-      state.activeAudio.pause();
+      try {
+        state.activeAudio.onended = null;
+        state.activeAudio.onerror = null;
+        state.activeAudio.pause();
+        state.activeAudio.src = '';
+      } catch (_e) {}
       state.activeAudio = null;
+    }
+    if (state.activeAudioUrl) {
+      try { URL.revokeObjectURL(state.activeAudioUrl); } catch (_e) {}
+      state.activeAudioUrl = null;
     }
     if (state.avatarState === 'speaking') {
       setAvatarState('idle');
@@ -352,42 +381,82 @@
     return preferred || voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix)) || null;
   }
 
-  async function playServerTtsWav(text, isArabic, rate) {
+  async function playServerTtsWav(text, isArabic, rate, mySeq) {
+    if (mySeq !== state.speechSeq) return true;
+    const controller = new AbortController();
+    state.ttsAbortController = controller;
     setAvatarState('speaking');
     try {
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, lang: isArabic ? 'ar' : 'en', rate }),
+        signal: controller.signal,
       });
+      if (mySeq !== state.speechSeq) return true;
       if (!res.ok) {
-        setAvatarState('idle');
+        if (mySeq === state.speechSeq) setAvatarState('idle');
         return false;
       }
       const blob = await res.blob();
+      if (mySeq !== state.speechSeq) return true;
+
+      // Ensure any stray audio is fully stopped before playing the new WAV
+      if (state.activeAudio) {
+        try {
+          state.activeAudio.onended = null;
+          state.activeAudio.onerror = null;
+          state.activeAudio.pause();
+          state.activeAudio.src = '';
+        } catch (_e) {}
+        state.activeAudio = null;
+      }
+      if (state.activeAudioUrl) {
+        try { URL.revokeObjectURL(state.activeAudioUrl); } catch (_e) {}
+        state.activeAudioUrl = null;
+      }
+
+      // Resume AudioContext if suspended so Web Audio lip-sync never silences output
+      const ctx = unlockAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        try { await ctx.resume(); } catch (_e) {}
+      }
+      if (mySeq !== state.speechSeq) return true;
+
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       audio.crossOrigin = 'anonymous';
       state.activeAudio = audio;
-      audio.onended = () => {
-        stopLipSync();
-        URL.revokeObjectURL(url);
-        state.activeAudio = null;
-        setAvatarState('idle');
+      state.activeAudioUrl = url;
+      const cleanup = () => {
+        if (state.activeAudio === audio) {
+          stopLipSync();
+          state.activeAudio = null;
+        }
+        if (state.activeAudioUrl === url) {
+          state.activeAudioUrl = null;
+        }
+        try { URL.revokeObjectURL(url); } catch (_e) {}
+        if (mySeq === state.speechSeq) {
+          setAvatarState('idle');
+        }
       };
-      audio.onerror = () => {
-        stopLipSync();
-        URL.revokeObjectURL(url);
-        state.activeAudio = null;
-        setAvatarState('idle');
-      };
-      startLipSyncFromAudio(audio);
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      startLipSyncFromAudio(audio, mySeq);
       await audio.play();
       return true;
-    } catch (_err) {
-      stopLipSync();
-      setAvatarState('idle');
+    } catch (err) {
+      if (err && err.name === 'AbortError') return true;
+      if (mySeq === state.speechSeq) {
+        stopLipSync();
+        setAvatarState('idle');
+      }
       return false;
+    } finally {
+      if (state.ttsAbortController === controller) {
+        state.ttsAbortController = null;
+      }
     }
   }
 
@@ -395,19 +464,21 @@
     if (!text) return;
     if (state.muted && !force) return;
     stopSpeaking();
+    const mySeq = state.speechSeq;
     unlockAudioContext();
     const arChars = (text.match(/[\u0600-\u06FF]/g) || []).length;
     const enChars = (text.match(/[A-Za-z]/g) || []).length;
-    const isArabic = arChars >= 3 && arChars > enChars;
+    const isArabic = (arChars >= 3 && arChars > enChars) || (arChars >= 20 && arChars >= enChars * 0.35);
     const rate = els.ttsRate ? Number(els.ttsRate.value) || 1.0 : 1.0;
     // Always prefer local Piper neural TTS (/api/tts) for both Arabic (ar_JO-kareem) and English (en_US-lessac)
     const engine = els.ttsEngine ? els.ttsEngine.value : 'server';
 
     if (engine === 'server' || isArabic) {
-      const ok = await playServerTtsWav(text, isArabic, rate);
-      if (ok) return;
+      const ok = await playServerTtsWav(text, isArabic, rate, mySeq);
+      if (ok || mySeq !== state.speechSeq) return;
     }
 
+    if (mySeq !== state.speechSeq) return;
     if ('speechSynthesis' in window) {
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = isArabic ? 'ar-EG' : 'en-US';
@@ -415,9 +486,9 @@
       const chosen = pickBrowserVoice(isArabic);
       if (chosen) utter.voice = chosen;
 
-      utter.onstart = () => setAvatarState('speaking');
-      utter.onend = () => setAvatarState('idle');
-      utter.onerror = () => setAvatarState('idle');
+      utter.onstart = () => { if (mySeq === state.speechSeq) setAvatarState('speaking'); };
+      utter.onend = () => { if (mySeq === state.speechSeq) setAvatarState('idle'); };
+      utter.onerror = () => { if (mySeq === state.speechSeq) setAvatarState('idle'); };
       setAvatarState('speaking');
       window.speechSynthesis.speak(utter);
     }
@@ -531,6 +602,19 @@
   async function askAvatar(question, explicitGate = '', explicitTarget = '') {
     const cleanQ = (question || '').trim();
     if (!cleanQ) return;
+
+    // Cancel any previous in-flight question stream and speech immediately so spam clicks NEVER overlap!
+    state.askSeq += 1;
+    const myAskSeq = state.askSeq;
+    if (state.askAbortController) {
+      try { state.askAbortController.abort(); } catch (_e) {}
+      state.askAbortController = null;
+    }
+    if (state.activeStreamingRow && state.activeStreamingRow.parentNode) {
+      state.activeStreamingRow.parentNode.removeChild(state.activeStreamingRow);
+      state.activeStreamingRow = null;
+    }
+
     unlockAudioContext();
     stopSpeaking();
     appendChatBubble('student', cleanQ);
@@ -539,6 +623,8 @@
       els.avatarLiveTranscript.textContent = cleanQ;
     }
 
+    const askController = new AbortController();
+    state.askAbortController = askController;
     const targetToSend = explicitTarget || state.pendingTarget || '';
     let streamingRow = null;
     let streamingTextEl = null;
@@ -551,6 +637,7 @@
       const res = await fetch('/api/ask-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: askController.signal,
         body: JSON.stringify({
           question: cleanQ,
           use_ollama: useOllama,
@@ -559,6 +646,7 @@
           pending_target: targetToSend,
         }),
       });
+      if (myAskSeq !== state.askSeq) return;
       if (!res.ok || !res.body) {
         setAvatarState('idle');
         appendChatBubble('avatar', 'Could not process this question.');
@@ -570,38 +658,56 @@
       let pendingBuf = '';
       let data = null;
 
+      const handleLine = (rawLine) => {
+        const line = rawLine.trim();
+        if (!line) return;
+        let evt = null;
+        try { evt = JSON.parse(line); } catch (_e) { return; }
+        if (evt.type === 'token' && evt.text) {
+          streamedAccum += evt.text;
+          if (!streamingRow) {
+            streamingRow = appendChatBubble('avatar', streamedAccum);
+            state.activeStreamingRow = streamingRow;
+            streamingTextEl = streamingRow ? streamingRow.querySelector('p.body-5') : null;
+            if (evt.ttft_ms && els.avatarLatencyBadge) {
+              els.avatarLatencyBadge.textContent = `${(evt.ttft_ms / 1000).toFixed(2)} s · Qwen 2.5`;
+            }
+          } else if (streamingTextEl) {
+            streamingTextEl.textContent = streamedAccum;
+            if (els.avatarChatFeed) els.avatarChatFeed.scrollTop = els.avatarChatFeed.scrollHeight;
+          }
+        } else if (evt.type === 'done') {
+          data = evt;
+        }
+      };
+
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (myAskSeq !== state.askSeq) {
+          try { reader.cancel(); } catch (_e) {}
+          return;
+        }
+        if (done) {
+          pendingBuf += decoder.decode();
+          if (pendingBuf.trim()) handleLine(pendingBuf);
+          break;
+        }
         pendingBuf += decoder.decode(value, { stream: true });
         const lines = pendingBuf.split('\n');
         pendingBuf = lines.pop() || '';
         for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line) continue;
-          let evt = null;
-          try { evt = JSON.parse(line); } catch (_e) { continue; }
-          if (evt.type === 'token' && evt.text) {
-            streamedAccum += evt.text;
-            if (!streamingRow) {
-              streamingRow = appendChatBubble('avatar', streamedAccum);
-              streamingTextEl = streamingRow ? streamingRow.querySelector('p.body-5') : null;
-              if (evt.ttft_ms && els.avatarLatencyBadge) {
-                els.avatarLatencyBadge.textContent = `${(evt.ttft_ms / 1000).toFixed(2)} s · Qwen 2.5`;
-              }
-            } else if (streamingTextEl) {
-              streamingTextEl.textContent = streamedAccum;
-              if (els.avatarChatFeed) els.avatarChatFeed.scrollTop = els.avatarChatFeed.scrollHeight;
-            }
-          } else if (evt.type === 'done') {
-            data = evt;
-          }
+          handleLine(rawLine);
         }
       }
 
       if (streamingRow && streamingRow.parentNode) {
         streamingRow.parentNode.removeChild(streamingRow);
       }
+      if (state.activeStreamingRow === streamingRow) {
+        state.activeStreamingRow = null;
+      }
+
+      if (myAskSeq !== state.askSeq) return;
 
       if (!data) {
         setAvatarState('idle');
@@ -652,17 +758,27 @@
       }
 
       const shouldAutoSpeak = !state.muted && (!els.ttsAutoSpeak || els.ttsAutoSpeak.checked);
-      if (shouldAutoSpeak && answer) {
+      if (shouldAutoSpeak && answer && myAskSeq === state.askSeq) {
         await speakText(answer);
-      } else {
+      } else if (myAskSeq === state.askSeq) {
         setAvatarState('idle');
       }
-    } catch (_err) {
+    } catch (err) {
       if (streamingRow && streamingRow.parentNode) {
         streamingRow.parentNode.removeChild(streamingRow);
       }
+      if (state.activeStreamingRow === streamingRow) {
+        state.activeStreamingRow = null;
+      }
+      if ((err && err.name === 'AbortError') || myAskSeq !== state.askSeq) {
+        return;
+      }
       setAvatarState('idle');
       appendChatBubble('avatar', 'Could not reach the local Flask server. Verify app.py is running.');
+    } finally {
+      if (state.askAbortController === askController) {
+        state.askAbortController = null;
+      }
     }
   }
 

@@ -36,6 +36,13 @@
       <div class="nav-controls">
         <span id="avatar-latency-badge" class="badge caption-5 font-mono jarvis-latency-pill">Qwen 2.5 · Ready</span>
 
+        <button type="button" id="avatar-stop-btn" class="icon-btn button-sm" disabled aria-label="Stop speaking">
+          <svg width="14" height="14" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <rect x="52" y="52" width="152" height="152" rx="20" fill="currentColor"/>
+          </svg>
+          <span data-i18n="btnStopVoice">Stop</span>
+        </button>
+
         <button type="button" id="avatar-mute-btn" class="icon-btn button-sm" aria-pressed="false" aria-label="Mute or unmute Jarvis voice">
           <svg id="mute-icon-on" width="15" height="15" viewBox="0 0 256 256" fill="none" aria-hidden="true">
             <path d="M80 168H32A8 8 0 0 1 24 160V96A8 8 0 0 1 32 88H80L152 32V224L80 168Z" stroke="currentColor" stroke-width="20" stroke-linejoin="round"/>
