@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jarvis · Offline MSA University Campus Guide</title>
+  <meta name="description" content="Meet Jarvis, the offline Edge AI bilingual voice and touch campus guide for MSA University powered by Qwen 2.5 1.5B, ChromaDB, and Piper neural voices.">
+  <meta property="og:title" content="Jarvis · Offline MSA University Campus Guide">
+  <meta property="og:description" content="Offline MSA University Edge AI Kiosk powered by local Ollama Qwen 2.5 1.5B, ChromaDB RAG, and Piper neural Arabic and English voices.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="/static/og-image.svg">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/design-system.css?v={{ asset_v }}">
+</head>
+<body class="edge-kiosk-body jarvis-kiosk-body" data-kiosk-standalone="true" data-jarvis-kiosk="true" data-edge-model="qwen2.5:1.5b-instruct-q4_K_M">
+  <a href="#main-content" class="skip-link button-sm" data-i18n="skipToContent">Skip to content</a>
+
+  <!-- Compact MSA Floating Top Bar -->
+  <div class="nav-wrapper edge-nav-wrapper">
+    <nav class="floating-nav jarvis-nav" aria-label="Primary controls">
+      <a href="/edge" class="nav-brand" aria-label="Jarvis MSA Campus Guide">
+        <svg width="24" height="24" viewBox="40 20 160 210" fill="none" aria-hidden="true">
+          <rect x="48" y="74" width="144" height="122" rx="54" fill="#F4F1EA" stroke="#C9D6E2" stroke-width="6"/>
+          <rect x="66" y="96" width="108" height="78" rx="36" fill="#042B49"/>
+          <ellipse cx="98" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+          <ellipse cx="142" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+          <path d="M108 154C114 160 126 160 132 154" stroke="#FFB606" stroke-width="7" stroke-linecap="round"/>
+          <path d="M120 36L182 58L120 80L58 58Z" fill="#021B2E"/>
+        </svg>
+        <span class="title-4" data-i18n="brandName">Jarvis · MSA Guide</span>
+      </a>
+
+      <div class="nav-controls">
+        <span id="avatar-latency-badge" class="badge caption-5 font-mono jarvis-latency-pill">Qwen 2.5 · Ready</span>
+
+        <button type="button" id="avatar-stop-btn" class="icon-btn button-sm" disabled aria-label="Stop speaking">
+          <svg width="14" height="14" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <rect x="52" y="52" width="152" height="152" rx="20" fill="currentColor"/>
+          </svg>
+          <span data-i18n="btnStopVoice">Stop</span>
+        </button>
+
+        <button type="button" id="avatar-mute-btn" class="icon-btn button-sm" aria-pressed="false" aria-label="Mute or unmute Jarvis voice">
+          <svg id="mute-icon-on" width="15" height="15" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <path d="M80 168H32A8 8 0 0 1 24 160V96A8 8 0 0 1 32 88H80L152 32V224L80 168Z" stroke="currentColor" stroke-width="20" stroke-linejoin="round"/>
+            <path d="M190.6 105.4A32 32 0 0 1 190.6 150.6" stroke="currentColor" stroke-width="20" stroke-linecap="round"/>
+            <path d="M218.9 77.1A72 72 0 0 1 218.9 178.9" stroke="currentColor" stroke-width="20" stroke-linecap="round"/>
+          </svg>
+          <svg id="mute-icon-off" class="is-hidden" width="15" height="15" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <path d="M80 168H32A8 8 0 0 1 24 160V96A8 8 0 0 1 32 88H80L152 32V224L80 168Z" stroke="currentColor" stroke-width="20" stroke-linejoin="round"/>
+            <line x1="192" y1="104" x2="240" y2="152" stroke="currentColor" stroke-width="20" stroke-linecap="round"/>
+            <line x1="240" y1="104" x2="192" y2="152" stroke="currentColor" stroke-width="20" stroke-linecap="round"/>
+          </svg>
+          <span id="avatar-mute-label" data-i18n="btnMute">Mute</span>
+        </button>
+
+        <button type="button" id="avatar-clear-btn" class="icon-btn button-sm" data-i18n="btnClearChat">Clear chat</button>
+
+        <button type="button" id="lang-toggle" class="icon-btn button-sm" aria-label="Switch language">
+          <svg width="15" height="15" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <circle cx="128" cy="128" r="96" stroke="currentColor" stroke-width="18"/>
+            <line x1="36" y1="128" x2="220" y2="128" stroke="currentColor" stroke-width="16"/>
+            <ellipse cx="128" cy="128" rx="44" ry="96" stroke="currentColor" stroke-width="16"/>
+          </svg>
+          <span id="lang-toggle-label">عربي</span>
+        </button>
+
+        <button type="button" id="theme-toggle" class="icon-btn button-sm" aria-label="Toggle dark and light theme">
+          <svg id="theme-icon-sun" class="is-hidden" width="15" height="15" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <circle cx="128" cy="128" r="48" stroke="currentColor" stroke-width="18"/>
+            <line x1="128" y1="24" x2="128" y2="48" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="128" y1="208" x2="128" y2="232" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="24" y1="128" x2="48" y2="128" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="208" y1="128" x2="232" y2="128" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="54" y1="54" x2="72" y2="72" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="184" y1="184" x2="202" y2="202" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="202" y1="54" x2="184" y2="72" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="72" y1="184" x2="54" y2="202" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+          </svg>
+          <svg id="theme-icon-moon" width="15" height="15" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <path d="M216.7 152.6A91.9 91.9 0 0 1 103.4 39.3a92 92 0 1 0 113.3 113.3Z" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="theme-toggle-label" data-i18n="themeDark">Dark</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Full Window Jarvis Layout: Centered Top Jarvis Avatar + Full Window Chat -->
+  <main id="main-content" class="edge-kiosk-main jarvis-kiosk-main">
+    <!-- Top Middle: Jarvis Avatar (MSA Green, Navy, Gold — matches presentation) -->
+    <section id="avatar-stage" class="avatar-stage-card edge-avatar-top jarvis-avatar-top" data-avatar-state="idle" aria-label="Jarvis Campus Guide Avatar">
+      <div class="edge-avatar-center">
+        <div class="avatar-figure-wrap jarvis-figure-wrap" aria-label="Jarvis, the offline MSA campus guide avatar">
+          <span class="avatar-ring jarvis-ring" aria-hidden="true"></span>
+          <span class="avatar-ring avatar-ring-2 jarvis-ring" aria-hidden="true"></span>
+          <span class="jarvis-orbit-dot jarvis-orbit-1" aria-hidden="true"></span>
+          <span class="jarvis-orbit-dot jarvis-orbit-2" aria-hidden="true"></span>
+          <svg class="jarvis-svg" viewBox="28 24 184 196" fill="none" role="img" aria-label="Jarvis, MSA University Offline Campus Guide">
+            <g class="jarvis-float">
+              <!-- MSA Green pulsing ear pads -->
+              <rect class="jarvis-ear" x="34" y="112" width="20" height="44" rx="10" fill="#549648"/>
+              <rect class="jarvis-ear" x="186" y="112" width="20" height="44" rx="10" fill="#549648"/>
+              <!-- Neck & MSA Gold shoulders -->
+              <rect x="100" y="190" width="40" height="16" rx="8" fill="#C9D6E2"/>
+              <path d="M78 214C86 202 154 202 162 214Z" fill="#FFB606"/>
+              <!-- Cream head shell -->
+              <rect x="48" y="74" width="144" height="122" rx="54" fill="#F4F1EA" stroke="#C9D6E2" stroke-width="2.5"/>
+              <!-- MSA Dark Navy face visor -->
+              <rect x="66" y="96" width="108" height="78" rx="36" fill="#042B49"/>
+              <!-- Soft cheeks -->
+              <ellipse cx="82" cy="147" rx="8" ry="4" fill="#FFB606" opacity="0.22"/>
+              <ellipse cx="158" cy="147" rx="8" ry="4" fill="#FFB606" opacity="0.22"/>
+              <!-- Blinking MSA Green eyes that follow pointer/finger -->
+              <g id="jarvis-eyes-track" class="jarvis-eyes-track">
+                <g class="jarvis-blink">
+                  <ellipse cx="98" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+                  <ellipse cx="142" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+                  <circle cx="102" cy="122" r="3.5" fill="#FFFFFF"/>
+                  <circle cx="146" cy="122" r="3.5" fill="#FFFFFF"/>
+                </g>
+              </g>
+              <!-- Gold smile (idle/listening/thinking) -->
+              <path class="jarvis-mouth-smile" d="M106 154C113 161 127 161 134 154" stroke="#FFB606" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+              <!-- Real lip-sync mouth (driven by Piper voice loudness while speaking) -->
+              <ellipse id="jarvis-mouth-open" class="jarvis-mouth-open" cx="120" cy="155" rx="13" ry="3.5" fill="#FFB606"/>
+              <!-- MSA Navy graduation cap & swaying Gold tassel -->
+              <g class="jarvis-cap">
+                <rect x="90" y="66" width="60" height="18" rx="6" fill="#021B2E"/>
+                <path d="M120 36L182 58L120 80L58 58Z" fill="#021B2E"/>
+                <circle cx="120" cy="58" r="4" fill="#FFB606"/>
+                <g class="jarvis-tassel">
+                  <path d="M120 58L170 62L170 86" stroke="#FFB606" stroke-width="3" stroke-linecap="round" fill="none"/>
+                  <rect x="165" y="84" width="10" height="16" rx="4" fill="#FFB606"/>
+                </g>
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <div class="edge-avatar-meta">
+          <div class="edge-status-row">
+            <span class="status-pill caption-4 jarvis-status-pill">
+              <span class="status-indicator" id="avatar-state-dot"></span>
+              <span id="avatar-state-label" data-i18n="avatarStateIdle">Ready to listen</span>
+            </span>
+            <div class="waveform-strip edge-waveform-compact" aria-hidden="true">
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+              <span class="wave-bar"></span>
+            </div>
+          </div>
+          <p class="caption-2 text-muted edge-transcript-line" id="avatar-live-transcript" data-i18n="avatarMicHint">Tap Speak to talk to Jarvis or pick a quick question</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full Window Chat Area -->
+    <section class="edge-chat-window jarvis-chat-window" aria-label="Campus conversation">
+      <div class="quick-prompts edge-quick-prompts" id="quick-prompts">
+        <button type="button" class="quick-prompt-btn caption-2" data-prompt="What are the faculties MSA University has?" data-prompt-en="What are the faculties MSA University has?" data-prompt-ar="ما هي كليات جامعة MSA؟" data-label-en="MSA faculties" data-label-ar="كليات MSA">MSA faculties</button>
+        <button type="button" class="quick-prompt-btn caption-2" data-prompt="What are the tuition fees for each faculty?" data-prompt-en="What are the tuition fees for each faculty?" data-prompt-ar="ما هي المصروفات الدراسية لكليات MSA؟" data-label-en="Tuition fees" data-label-ar="المصاريف الدراسية">Tuition fees</button>
+        <button type="button" class="quick-prompt-btn caption-2" data-prompt="Where is room C111?" data-prompt-en="Where is room C111?" data-prompt-ar="فين قاعة C111؟" data-label-en="Where is room C111?" data-label-ar="فين قاعة C111؟">Where is room C111?</button>
+        <button type="button" class="quick-prompt-btn caption-2" data-prompt="What restaurants are in the food court?" data-prompt-en="What restaurants are in the food court?" data-prompt-ar="ما هي المطاعم الموجودة في الفود كورت؟" data-label-en="Food court" data-label-ar="مطاعم الفود كورت">Food court</button>
+        <button type="button" class="quick-prompt-btn caption-2" data-prompt="فين قاعة B205؟" data-prompt-en="فين قاعة B205؟" data-prompt-ar="فين قاعة B205؟" data-label-en="فين قاعة B205؟" data-label-ar="فين قاعة B205؟">فين قاعة B205؟</button>
+      </div>
+
+      <div id="avatar-chat-feed" class="chat-feed edge-chat-feed jarvis-chat-feed" aria-live="polite">
+        <div class="chat-bubble-row">
+          <span class="chat-bubble-avatar jarvis-mini-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="40 20 160 210" fill="none">
+              <rect x="48" y="74" width="144" height="122" rx="54" fill="#F4F1EA" stroke="#C9D6E2" stroke-width="6"/>
+              <rect x="66" y="96" width="108" height="78" rx="36" fill="#042B49"/>
+              <ellipse cx="98" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+              <ellipse cx="142" cy="128" rx="11" ry="14" fill="#8ACB7C"/>
+              <path d="M108 154C114 160 126 160 132 154" stroke="#FFB606" stroke-width="7" stroke-linecap="round"/>
+              <path d="M120 36L182 58L120 80L58 58Z" fill="#021B2E"/>
+            </svg>
+          </span>
+          <div class="chat-bubble is-avatar">
+            <span class="caption-3 text-muted" data-i18n="avatarSenderName">Jarvis</span>
+            <p class="body-5" data-i18n="avatarWelcomeMsg">Welcome to MSA University. I am Jarvis, your offline campus guide. Ask me by voice or text in Arabic or English about faculties, tuition fees, study plans, room locations, or campus rules.</p>
+          </div>
+        </div>
+      </div>
+
+      <form id="avatar-chat-form" class="edge-input-bar" novalidate>
+        <button type="button" id="avatar-mic-btn" class="btn btn-secondary button-md edge-mic-btn" aria-label="Speak to Jarvis in English or current language">
+          <svg width="18" height="18" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+            <rect x="88" y="24" width="80" height="128" rx="40" stroke="currentColor" stroke-width="18"/>
+            <path d="M200 128A72 72 0 0 1 56 128" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+            <line x1="128" y1="200" x2="128" y2="232" stroke="currentColor" stroke-width="18" stroke-linecap="round"/>
+          </svg>
+          <span id="avatar-mic-label" data-i18n="avatarMicStart">Speak to Jarvis</span>
+          <kbd class="caption-5 font-mono" style="padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.72; margin-inline-start: 4px;">K</kbd>
+        </button>
+        <button type="button" id="avatar-mic-ar-btn" class="btn btn-secondary button-md edge-mic-btn" aria-label="Speak to Jarvis in Arabic (Hold L)" title="Hold L or click to speak Arabic">
+          <span id="avatar-mic-ar-label">عربي</span>
+          <kbd class="caption-5 font-mono" style="padding: 1px 6px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.72; margin-inline-start: 4px;">L</kbd>
+        </button>
+        <input type="text" id="avatar-chat-input" class="input-control body-5 edge-chat-input" placeholder="Ask Jarvis in Arabic or English..." required>
+        <button type="submit" id="avatar-send-btn" class="btn btn-primary button-md" data-i18n="btnAsk">Ask Jarvis</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="/static/js/i18n.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/app.js?v={{ asset_v }}" defer></script>
+</body>
+</html>
