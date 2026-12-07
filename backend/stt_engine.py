@@ -112,7 +112,7 @@ def start_local_mic_recording() -> Dict[str, Any]:
             _MIC_FRAMES.append(chunk)
             rms = float(np.sqrt(np.mean(chunk * chunk))) if chunk.size else 0.0
             _MIC_LAST_RMS = rms
-            if rms > 0.012:
+            if rms > 0.025:
                 _MIC_HEARD_SPEECH = True
                 _MIC_LAST_VOICE_AT = time.perf_counter()
 
@@ -273,16 +273,17 @@ def transcribe_float32_audio(
 
     try:
         arr = audio_arr.astype(np.float32)
-        # Auto-gain normalization so quiet laptop/USB mics transcribe accurately
+        # Check real speech energy so room hum never triggers Whisper initial_prompt hallucinations
         peak = float(np.max(np.abs(arr))) if arr.size else 0.0
-        if peak < 0.002:
+        rms = float(np.sqrt(np.mean(arr * arr))) if arr.size else 0.0
+        if peak < 0.018 or rms < 0.004:
             return {
                 "ok": False,
-                "error": "No speech detected in the recording. Check your microphone input level and speak clearly.",
+                "error": "No speech detected in the recording. Please speak clearly into the microphone.",
                 "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             }
-        if 0.002 <= peak < 0.65:
-            gain = min(12.0, 0.85 / peak)
+        if peak < 0.65:
+            gain = min(8.0, 0.85 / peak)
             arr = np.clip(arr * gain, -1.0, 1.0).astype(np.float32)
 
         segments, info = model.transcribe(
@@ -292,20 +293,16 @@ def transcribe_float32_audio(
             best_of=1,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 350},
+            condition_on_previous_text=False,
+            no_speech_threshold=0.65,
             initial_prompt=campus_prompt,
         )
-        text = " ".join(seg.text.strip() for seg in segments if seg.text and seg.text.strip()).strip()
-        if not text:
-            # Retry without strict VAD in case quiet speech was trimmed
-            segments2, info = model.transcribe(
-                arr,
-                language=language,
-                beam_size=1,
-                best_of=1,
-                vad_filter=False,
-                initial_prompt=campus_prompt,
-            )
-            text = " ".join(seg.text.strip() for seg in segments2 if seg.text and seg.text.strip()).strip()
+        kept = [
+            seg.text.strip()
+            for seg in segments
+            if seg.text and seg.text.strip() and getattr(seg, "no_speech_prob", 0.0) < 0.70
+        ]
+        text = " ".join(kept).strip()
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         if not text:
             return {
