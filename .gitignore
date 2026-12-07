@@ -10,6 +10,7 @@ __pycache__/
 data/chroma_db/
 data/piper_voices/
 data/whisper_models/
+~$*
 
 # OS & editor artifacts
 .DS_Store
