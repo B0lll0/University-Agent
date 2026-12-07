@@ -328,14 +328,14 @@ TEST_CASES: List[QATestCase] = [
         make_checker(must_contain_any=["IELTS", "TOEFL", "IGCSE", "إعفاء", "إنجليزي", "ELPT", "مستوى"], expect_lang="ar"),
     ),
 
-    # 8. Course Lectures RAG (AI & Microprocessors)
+    # 8. MSA Dual Degree & Arabic Bus Fees
     QATestCase(
-        "8. Course RAG", "en", "What is breadth first search in artificial intelligence?",
-        make_checker(must_contain_any=["queue", "FIFO", "level", "shallow", "breadth", "search", "node"], expect_lang="en"),
+        "8. Campus Extras", "en", "What British universities validate MSA University dual degrees?",
+        make_checker(must_contain_any=["Greenwich", "Bedfordshire", "British", "dual degree"], expect_lang="en"),
     ),
     QATestCase(
-        "8. Course RAG", "en", "What does the 8086 microprocessor Bus Interface Unit do?",
-        make_checker(must_contain_any=["BIU", "memory", "fetch", "address", "segment", "8086", "bus"], expect_lang="en"),
+        "8. Campus Extras", "ar", "ما هي مصاريف أتوبيسات جامعة MSA؟",
+        make_checker(must_contain_any=["12,000", "25,000", "K108", "أتوبيس", "جنيه"], expect_lang="ar"),
     ),
 
     # 9. Anti-Hallucination / Out-of-Scope Safety Gate

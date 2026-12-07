@@ -125,7 +125,7 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; whit
     <div class="hero-text">
       <span class="eyebrow">MSA University · AI Project · GA P2 · Updated Edition</span>
       <h1>Meet Jarvis, the Offline Bilingual Campus Guide</h1>
-      <p class="lede">An offline, bilingual voice and touch kiosk that welcomes new students at MSA University. Ask by voice (<strong>1-click Siri mode</strong> or <strong>Hold K / L</strong>) or touch in Egyptian Arabic or English — Jarvis listens, searches <strong>1,071 indexed campus vectors</strong>, answers in <strong>under 1 second</strong>, and speaks aloud with real lip-sync, all on one local machine with zero internet.</p>
+      <p class="lede">An offline, bilingual voice and touch kiosk that welcomes new students at MSA University. Ask by voice (<strong>1-click Siri mode</strong> or <strong>Hold K / L</strong>) or touch in Egyptian Arabic or English — Jarvis listens, searches <strong>241 indexed official MSA campus vectors</strong>, answers in <strong>under 1 second</strong>, and speaks aloud with real lip-sync, all on one local machine with zero internet.</p>
     </div>
     <svg class="nour" viewBox="40 20 160 210" role="img" aria-label="Jarvis, the MSA campus guide avatar">
       <g class="float">
@@ -150,7 +150,7 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; whit
     <div class="fact"><b>50 / 50</b><span>bilingual Q&amp;A tests passed (100%)</span></div>
     <div class="fact"><b>0.23 s</b><span>avg Qwen 2.5 RAG first token (max 0.39 s)</span></div>
     <div class="fact"><b>0.04 s</b><span>avg instant structured answers</span></div>
-    <div class="fact"><b>1,071</b><span>ChromaDB vectors (54 sources)</span></div>
+    <div class="fact"><b>241</b><span>ChromaDB vectors (10 MSA guides)</span></div>
     <div class="fact"><b>1.22 s</b><span>avg offline Piper TTS delay (10× RT)</span></div>
   </div>
 
@@ -165,9 +165,9 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; whit
         <p>Added live token streaming (<code>POST /api/ask-stream</code>), GPU VRAM residency (<code>keep_alive: 60m</code>), pre-cached lexical token index, compact top-2 RAG prompts, and Arabic→English keyword bridging. Every single RAG test now starts streaming in <strong>0.14–0.39 s</strong>.</p>
       </div>
       <div class="card">
-        <span class="pill ok">4.4× Larger Knowledge Base</span>
-        <h3>Expanded from 241 → 1,071 Vectors (54 Sources)</h3>
-        <p>Indexed <strong>10 official MSA 2026/2027 guides</strong> (full EGP/USD Categories A–D tuition tables, UK £440/£335 validation fees, per-semester bus fees, scholarships, Food Court, letter-only rooms) plus <strong>44 AI &amp; Microprocessors lecture PDFs</strong> (826 chunks + 245 Q&amp;As).</p>
+        <span class="pill ok">100% Pure MSA Knowledge Base</span>
+        <h3>10 Official 2026/27 MSA Guides · 241 Clean Vectors</h3>
+        <p>Indexed <strong>10 official MSA 2026/2027 guides</strong> (full EGP/USD Categories A–D tuition tables, UK £440/£335 validation fees, per-semester bus fees, scholarships, Food Court, study plans, and letter-only rooms) into <strong>147 chunks + 94 verified Q&amp;As</strong> with zero off-topic noise.</p>
       </div>
       <div class="card">
         <span class="pill ok">1-Click Siri + Push-to-Talk</span>
@@ -227,7 +227,7 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; whit
             <td><code>pypdf 7.2</code>, <code>python-docx 1.2</code>, <code>python-pptx 1.0.2</code> + Sentence-Aware Sliding Window Chunker</td>
             <td>768-char chunks, 96-char overlap, heading + source metadata</td>
             <td>Same pipeline + UTF-8 Arabic preservation &amp; script ratio tagging</td>
-            <td>Zero cloud OCR/API dependencies; preserves headings and tables across 54 PDF/DOCX/MD/JSON sources and exports ChromaDB/JSONL/CSV/ZIP.</td>
+            <td>Zero cloud OCR/API dependencies; preserves headings and tables across all 10 official MSA guides and exports ChromaDB/JSONL/CSV/ZIP.</td>
           </tr>
           <tr>
             <td><strong>4. Embeddings &amp; Vector RAG</strong></td>
@@ -246,7 +246,7 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; whit
           <tr>
             <td><strong>6. Generative LLM (Ollama)</strong></td>
             <td><strong>Ollama <code>v0.40.21</code></strong> (<code>llama.cpp</code> Vulkan GTX 1050) running <strong><code>qwen2.5:1.5b-instruct-q4_K_M</code></strong> (986 MB)</td>
-            <td>Open-ended policies, bylaws, scholarships, AI &amp; Microprocessors lectures (<code>0.14–0.39 s</code> TTFT)</td>
+            <td>Open-ended policies, bylaws, scholarships, admission rules &amp; British dual degrees (<code>0.14–0.39 s</code> TTFT)</td>
             <td>Same Qwen 2.5 1.5B model with strict Arabic prompt + cross-lingual AR←EN translation</td>
             <td>Beat Llama 3.2 1B (over-refused valid docs) and Phi-3 Mini 3.8B (20–32 s, broken Arabic). Fits in 986 MB VRAM with <code>repeat_penalty=1.18</code> &amp; <code>temp=0.1</code>.</td>
           </tr>
@@ -359,7 +359,7 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; whit
           <tr><td>Room Locator (<code>C111</code>, <code>D116</code>, <code>B205</code>, <code>K108</code>, Gates 1–4, letter-only)</td><td class="num">7</td><td><span class="pill ok">7/7 PASS</span></td><td class="num">31–44 ms</td></tr>
           <tr><td>Campus Facilities &amp; Food Court (Library, Bus Room, SSB, Gym, Opera, Mosque — EN &amp; AR)</td><td class="num">11</td><td><span class="pill ok">11/11 PASS</span></td><td class="num">20–30 ms</td></tr>
           <tr><td>3-Step Faculties → Majors → Study Plans &amp; 2026/27 Tuition Categories A–D (EGP/USD/UK)</td><td class="num">14</td><td><span class="pill ok">14/14 PASS</span></td><td class="num">20–35 ms</td></tr>
-          <tr><td>Scholarships, Bylaws, ELPT, Transfer, Admissions &amp; Course Lectures (Qwen 2.5 RAG)</td><td class="num">14</td><td><span class="pill ok">14/14 PASS</span></td><td class="num"><strong>225 ms avg TTFT</strong></td></tr>
+          <tr><td>Scholarships, Bylaws, ELPT, Transfer, Admissions &amp; Dual Degrees (Qwen 2.5 RAG)</td><td class="num">14</td><td><span class="pill ok">14/14 PASS</span></td><td class="num"><strong>225 ms avg TTFT</strong></td></tr>
           <tr><td>Anti-Hallucination Safety Gate (World Cup, Recipes, Capitals — EN &amp; AR)</td><td class="num">4</td><td><span class="pill ok">4/4 PASS</span></td><td class="num">62–253 ms</td></tr>
           <tr><td><strong>Piper Neural TTS Benchmark (20 Warm Calls: 10 EN + 10 AR)</strong></td><td class="num">20</td><td><span class="pill ok">20/20 PASS</span></td><td class="num"><strong>EN 1.09 s · AR 1.35 s</strong> (RTF 0.104)</td></tr>
         </tbody>
@@ -379,7 +379,7 @@ td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; whit
     </ul>
   </section>
 
-  <p class="foot">MSA University · Edge AI Avatar Campus Assistant (Jarvis) · GitHub: <code>https://github.com/B0lll0/University-Agent</code> · Stack: Flask 3.1.3 · Ollama v0.40.21 (Qwen 2.5 1.5B Q4_K_M + nomic-embed-text) · Persistent ChromaDB 1.5.9 (1,071 vectors) · faster-whisper 1.2.1 (base EN + small AR) · Piper Neural TTS 1.9.0 (en_US-lessac + ar_JO-kareem) · sounddevice 0.5.6.</p>
+  <p class="foot">MSA University · Edge AI Avatar Campus Assistant (Jarvis) · GitHub: <code>https://github.com/B0lll0/University-Agent</code> · Stack: Flask 3.1.3 · Ollama v0.40.21 (Qwen 2.5 1.5B Q4_K_M + nomic-embed-text) · Persistent ChromaDB 1.5.9 (241 pure MSA vectors) · faster-whisper 1.2.1 (base EN + small AR) · Piper Neural TTS 1.9.0 (en_US-lessac + ar_JO-kareem) · sounddevice 0.5.6.</p>
 </div>
 
 <script>

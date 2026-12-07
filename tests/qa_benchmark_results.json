@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06 23:31 UTC",
+  "generated_at": "2026-12-07 18:57 UTC",
   "model": "qwen2.5:1.5b-instruct-q4_K_M",
   "health": {
     "chromadb": {
@@ -20,20 +20,29 @@
     "rag": {
       "chromadb_active": true,
       "embedding_model": "nomic-embed-text (Ollama)",
-      "indexed_vectors": 1071,
+      "indexed_vectors": 241,
       "persist_dir": "E:\\5th THE LAST DANCE\\edge-ai-campus-assistant\\data\\chroma_db",
       "vector_db": "ChromaDB (Persistent)"
     },
     "stats": {
-      "arabic_chunks": 27,
-      "chunks_count": 826,
-      "english_chunks": 804,
-      "qa_count": 245,
-      "sources_count": 54,
-      "total_tokens": 68893,
+      "arabic_chunks": 25,
+      "chunks_count": 147,
+      "english_chunks": 125,
+      "qa_count": 94,
+      "sources_count": 10,
+      "total_tokens": 14980,
       "updated_at": "2026-11-26T18:47:21.385836+00:00"
     },
     "status": "ok",
+    "stt": {
+      "arabic_model": "small",
+      "available": true,
+      "engine": "faster_whisper",
+      "error": null,
+      "loaded": true,
+      "local_mic": true,
+      "model": "base"
+    },
     "tts": {
       "arabic_voice": "ar_JO-kareem-medium",
       "available": true,
@@ -46,14 +55,14 @@
     "failed": 0,
     "total": 50,
     "pass_rate_pct": 100.0,
-    "structured_count": 37,
-    "structured_avg_ms": 40.0,
-    "structured_median_ms": 23.4,
-    "structured_max_ms": 253.0,
-    "llm_count": 13,
-    "llm_avg_ms": 225.4,
-    "llm_median_ms": 219.1,
-    "llm_max_ms": 391.4
+    "structured_count": 38,
+    "structured_avg_ms": 74.3,
+    "structured_median_ms": 9.8,
+    "structured_max_ms": 1216.0,
+    "llm_count": 12,
+    "llm_avg_ms": 905.1,
+    "llm_median_ms": 883.2,
+    "llm_max_ms": 1223.8
   },
   "tts_benchmark": {
     "rows": [
@@ -61,109 +70,109 @@
         "label": "EN Short (Room C111)",
         "lang": "en",
         "chars": 88,
-        "avg_delay_ms": 702.5,
-        "audio_duration_s": 6.51,
-        "rtf": 0.108
+        "avg_delay_ms": 774.2,
+        "audio_duration_s": 6.8,
+        "rtf": 0.114
       },
       {
         "label": "EN Medium (Attendance)",
         "lang": "en",
         "chars": 142,
-        "avg_delay_ms": 1003.4,
-        "audio_duration_s": 8.93,
-        "rtf": 0.112
+        "avg_delay_ms": 1086.5,
+        "audio_duration_s": 9.33,
+        "rtf": 0.116
       },
       {
         "label": "EN Medium (ELPT)",
         "lang": "en",
         "chars": 151,
-        "avg_delay_ms": 1011.1,
-        "audio_duration_s": 9.3,
-        "rtf": 0.109
+        "avg_delay_ms": 1069.3,
+        "audio_duration_s": 9.93,
+        "rtf": 0.108
       },
       {
         "label": "EN List (Food Court)",
         "lang": "en",
         "chars": 176,
-        "avg_delay_ms": 1315.4,
-        "audio_duration_s": 12.28,
-        "rtf": 0.107
+        "avg_delay_ms": 1309.3,
+        "audio_duration_s": 11.98,
+        "rtf": 0.109
       },
       {
         "label": "EN Long (Faculties)",
         "lang": "en",
         "chars": 211,
-        "avg_delay_ms": 1433.9,
-        "audio_duration_s": 14.43,
-        "rtf": 0.099
+        "avg_delay_ms": 1605.8,
+        "audio_duration_s": 14.65,
+        "rtf": 0.11
       },
       {
         "label": "AR Short (Room B205)",
         "lang": "ar",
         "chars": 68,
-        "avg_delay_ms": 868.0,
-        "audio_duration_s": 8.23,
-        "rtf": 0.105
+        "avg_delay_ms": 922.9,
+        "audio_duration_s": 8.39,
+        "rtf": 0.11
       },
       {
         "label": "AR Short (Student Affairs)",
         "lang": "ar",
         "chars": 106,
-        "avg_delay_ms": 1159.0,
-        "audio_duration_s": 10.4,
-        "rtf": 0.111
+        "avg_delay_ms": 1240.8,
+        "audio_duration_s": 10.41,
+        "rtf": 0.119
       },
       {
         "label": "AR Medium (Attendance)",
         "lang": "ar",
         "chars": 155,
-        "avg_delay_ms": 1768.7,
-        "audio_duration_s": 16.93,
-        "rtf": 0.104
+        "avg_delay_ms": 1886.1,
+        "audio_duration_s": 16.61,
+        "rtf": 0.114
       },
       {
         "label": "AR List (Food Court)",
         "lang": "ar",
         "chars": 282,
-        "avg_delay_ms": 1455.3,
-        "audio_duration_s": 15.42,
-        "rtf": 0.094
+        "avg_delay_ms": 1623.8,
+        "audio_duration_s": 15.34,
+        "rtf": 0.106
       },
       {
         "label": "AR Medium (Bus)",
         "lang": "ar",
         "chars": 142,
-        "avg_delay_ms": 1488.2,
-        "audio_duration_s": 14.97,
-        "rtf": 0.099
+        "avg_delay_ms": 1666.0,
+        "audio_duration_s": 15.28,
+        "rtf": 0.109
       }
     ],
     "english": {
       "runs": 10,
-      "avg_ms": 1093.3,
-      "median_ms": 1030.1,
-      "min_ms": 686.6,
-      "max_ms": 1502.9,
-      "avg_audio_s": 10.41,
-      "avg_rtf": 0.106
+      "avg_ms": 1169.0,
+      "median_ms": 1106.4,
+      "min_ms": 736.0,
+      "max_ms": 1645.6,
+      "avg_audio_s": 10.47,
+      "avg_rtf": 0.112
     },
     "arabic": {
       "runs": 10,
-      "avg_ms": 1347.8,
-      "median_ms": 1455.3,
-      "min_ms": 852.1,
-      "max_ms": 1800.2,
-      "avg_audio_s": 13.19,
-      "avg_rtf": 0.103
+      "avg_ms": 1467.9,
+      "median_ms": 1623.8,
+      "min_ms": 890.4,
+      "max_ms": 1890.7,
+      "avg_audio_s": 13.21,
+      "avg_rtf": 0.112
     },
     "combined": {
       "runs": 20,
-      "avg_ms": 1220.6,
-      "median_ms": 1227.5,
-      "min_ms": 686.6,
-      "max_ms": 1800.2,
-      "avg_audio_s": 11.8,
-      "avg_rtf": 0.104
+      "avg_ms": 1318.5,
+      "median_ms": 1274.1,
+      "min_ms": 736.0,
+      "max_ms": 1890.7,
+      "avg_audio_s": 11.84,
+      "avg_rtf": 0.112
     }
   },
   "qa_results": [
@@ -174,9 +183,9 @@
       "lang": "en",
       "question": "Where is room C111?",
       "mode": "msa_room_locator",
-      "ttft_ms": 39.6,
-      "total_ms": 39.6,
-      "tts_ms": 953.9,
+      "ttft_ms": 23.9,
+      "total_ms": 23.9,
+      "tts_ms": 1280.4,
       "reason": "ok",
       "answer": "Room C111 is located in Building C, First floor, Room 11.\n\nWhich gate did you enter from? Choose Gate 1, Gate 2, Gate 3, or Gate 4 for directions."
     },
@@ -187,8 +196,8 @@
       "lang": "en",
       "question": "Where is room K108?",
       "mode": "msa_room_locator",
-      "ttft_ms": 42.3,
-      "total_ms": 42.3,
+      "ttft_ms": 13.1,
+      "total_ms": 13.1,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Room K108 is located in Building K, First floor, Room 08.\n\nWhich gate did you enter from? Choose Gate 1, Gate 2, Gate 3, or Gate 4 for directions."
@@ -200,8 +209,8 @@
       "lang": "en",
       "question": "Where is room M108?",
       "mode": "msa_room_locator",
-      "ttft_ms": 43.5,
-      "total_ms": 43.5,
+      "ttft_ms": 13.0,
+      "total_ms": 13.0,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Room M108 is located in Building M, First floor, Room 08.\n\nWhich gate did you enter from? Choose Gate 1, Gate 2, Gate 3, or Gate 4 for directions."
@@ -213,8 +222,8 @@
       "lang": "en",
       "question": "Where is room G204?",
       "mode": "msa_room_locator",
-      "ttft_ms": 33.1,
-      "total_ms": 33.1,
+      "ttft_ms": 18.9,
+      "total_ms": 18.9,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Room G204 is located in Building G, Second floor, Room 04.\n\nWhich gate did you enter from? Choose Gate 1, Gate 2, Gate 3, or Gate 4 for directions."
@@ -226,9 +235,9 @@
       "lang": "ar",
       "question": "فين قاعة B205؟",
       "mode": "msa_room_locator",
-      "ttft_ms": 31.2,
-      "total_ms": 31.2,
-      "tts_ms": 1491.7,
+      "ttft_ms": 12.1,
+      "total_ms": 12.1,
+      "tts_ms": 1946.5,
       "reason": "ok",
       "answer": "قاعة B205 موجودة في مبنى B، الدور الثاني، غرفة 05.\n\nمن أي بوابة دخلت الجامعة؟ اختر بوابة 1 أو بوابة 2 أو بوابة 3 أو بوابة 4 لأعطيك الاتجاهات."
     },
@@ -239,8 +248,8 @@
       "lang": "ar",
       "question": "فين قاعة C111 من بوابة 2؟",
       "mode": "msa_room_locator",
-      "ttft_ms": 37.1,
-      "total_ms": 37.1,
+      "ttft_ms": 14.2,
+      "total_ms": 14.2,
       "tts_ms": null,
       "reason": "ok",
       "answer": "قاعة C111 موجودة في مبنى C، الدور الأول، غرفة 11.\n\nالاتجاهات من بوابة 2: ادخل من بوابة 2 (أقرب بوابة) بجانب حديقة الحرم الجامعي، وسر للأمام مباشرة بعد مبنى B (SSB) لتدخل مبنى C. تقع غرفة 11 مباشرة على مستوى الأرض (الدور الأول) بدون الحاجة لسلم أو مصعد."
@@ -252,8 +261,8 @@
       "lang": "en",
       "question": "Gate 3",
       "mode": "msa_room_locator",
-      "ttft_ms": 32.9,
-      "total_ms": 32.9,
+      "ttft_ms": 20.9,
+      "total_ms": 20.9,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Directions from Gate 3: Enter through Gate 3 from the Mehwar side, walk straight past Building D into Building C. Room 11 is right on the ground level (First floor), no stairs or elevator needed."
@@ -265,8 +274,8 @@
       "lang": "en",
       "question": "Where is the library?",
       "mode": "msa_room_locator",
-      "ttft_ms": 23.4,
-      "total_ms": 23.4,
+      "ttft_ms": 10.4,
+      "total_ms": 10.4,
       "tts_ms": null,
       "reason": "ok",
       "answer": "The Main University Library at MSA University is located in Building 7 (alongside the MSA Gymnasium and sports facilities)."
@@ -278,8 +287,8 @@
       "lang": "en",
       "question": "Where is the bus room?",
       "mode": "msa_room_locator",
-      "ttft_ms": 21.8,
-      "total_ms": 21.8,
+      "ttft_ms": 7.8,
+      "total_ms": 7.8,
       "tts_ms": null,
       "reason": "ok",
       "answer": "The official MSA University Bus Room is Room K108 (Building K, First floor, Room 08), where students subscribe to campus bus routes covering Greater Cairo, Giza, 6th of October, Sheikh Zayed, New Cairo, Maadi, Nasr City, Heliopolis, and Madinaty."
@@ -291,8 +300,8 @@
       "lang": "en",
       "question": "Where is Student Affairs?",
       "mode": "msa_room_locator",
-      "ttft_ms": 23.3,
-      "total_ms": 23.3,
+      "ttft_ms": 8.8,
+      "total_ms": 8.8,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Student Affairs, registration services, student activities, and career offices are located in Building B (SSB — Student Services Building)."
@@ -304,8 +313,8 @@
       "lang": "en",
       "question": "Where is the gym?",
       "mode": "msa_room_locator",
-      "ttft_ms": 20.2,
-      "total_ms": 20.2,
+      "ttft_ms": 7.8,
+      "total_ms": 7.8,
       "tts_ms": null,
       "reason": "ok",
       "answer": "The MSA Gymnasium is located in Building 7 next to the Main Library. Outdoor sports facilities across the 50 acre campus include football pitches, basketball and volleyball courts, and a padel court."
@@ -317,8 +326,8 @@
       "lang": "en",
       "question": "Where is the opera house?",
       "mode": "msa_room_locator",
-      "ttft_ms": 19.5,
-      "total_ms": 19.5,
+      "ttft_ms": 9.4,
+      "total_ms": 9.4,
       "tts_ms": null,
       "reason": "ok",
       "answer": "The 1,150 seat MSA Opera House / Indoor Theater is located in Building G. The Main Theater and conference halls are in Building 12, and the renovated Campus Cinema Hall is inside Building 2 (SSB — Student Services Building)."
@@ -330,8 +339,8 @@
       "lang": "en",
       "question": "Where is the mosque?",
       "mode": "msa_room_locator",
-      "ttft_ms": 19.8,
-      "total_ms": 19.8,
+      "ttft_ms": 9.5,
+      "total_ms": 9.5,
       "tts_ms": null,
       "reason": "ok",
       "answer": "The El Degwi Mosque is located inside the 50 acre MSA University campus along the green central walkways."
@@ -343,8 +352,8 @@
       "lang": "ar",
       "question": "فين شؤون الطلاب؟",
       "mode": "msa_room_locator",
-      "ttft_ms": 20.9,
-      "total_ms": 20.9,
+      "ttft_ms": 10.5,
+      "total_ms": 10.5,
       "tts_ms": null,
       "reason": "ok",
       "answer": "مكاتب شؤون الطلاب والتسجيل والأنشطة الطلابية موجودة في مبنى B (مبنى خدمات الطلاب SSB)."
@@ -356,8 +365,8 @@
       "lang": "ar",
       "question": "فين المكتبة؟",
       "mode": "msa_room_locator",
-      "ttft_ms": 20.7,
-      "total_ms": 20.7,
+      "ttft_ms": 7.3,
+      "total_ms": 7.3,
       "tts_ms": null,
       "reason": "ok",
       "answer": "المكتبة الجامعية الرئيسية في جامعة MSA موجودة في مبنى 7 بجانب جيم الجامعة والمرافق الرياضية."
@@ -369,8 +378,8 @@
       "lang": "ar",
       "question": "فين غرفة الأتوبيس؟",
       "mode": "msa_room_locator",
-      "ttft_ms": 19.9,
-      "total_ms": 19.9,
+      "ttft_ms": 8.7,
+      "total_ms": 8.7,
       "tts_ms": null,
       "reason": "ok",
       "answer": "مكتب اشتراكات أتوبيسات جامعة MSA الرسمي هو غرفة K108 في مبنى K بالدور الأول، ويغطي خطوط النقل في 6 أكتوبر والشيخ زايد والجيزة والقاهرة الكبرى."
@@ -382,9 +391,9 @@
       "lang": "en",
       "question": "What restaurants are in the food court?",
       "mode": "msa_room_locator",
-      "ttft_ms": 20.1,
-      "total_ms": 20.1,
-      "tts_ms": 1295.3,
+      "ttft_ms": 7.8,
+      "total_ms": 7.8,
+      "tts_ms": 1267.2,
       "reason": "ok",
       "answer": "MSA University Food Court restaurants and cafes:\n• Qadra\n• Krispy Kreme\n• Cinnabon\n• Cilantro\n• TBS (The Bakery Shop)\n• Batates & Zalabya\n• Abu Auf\n• Costa Coffee\n• Papa John's"
     },
@@ -395,9 +404,9 @@
       "lang": "ar",
       "question": "ما هي المطاعم الموجودة في الفود كورت؟",
       "mode": "msa_room_locator",
-      "ttft_ms": 30.2,
-      "total_ms": 30.2,
-      "tts_ms": 1622.8,
+      "ttft_ms": 10.7,
+      "total_ms": 10.7,
+      "tts_ms": 1580.8,
       "reason": "ok",
       "answer": "المطاعم والكافيهات الموجودة في فود كورت جامعة MSA:\n• قدرة (Qadra)\n• كريسبي كريم (Krispy Kreme)\n• سينابون (Cinnabon)\n• سيلانترو (Cilantro)\n• تي بي إس (TBS - The Bakery Shop)\n• بطاطس وزلابيا (Batates & Zalabya)\n• أبو عوف (Abu Auf)\n• كوستا كوفي (Costa Coffee)\n• بابا جونز (Papa John's)"
     },
@@ -408,8 +417,8 @@
       "lang": "en",
       "question": "What are the faculties MSA University has?",
       "mode": "msa_faculty_guide",
-      "ttft_ms": 35.4,
-      "total_ms": 35.4,
+      "ttft_ms": 14.1,
+      "total_ms": 14.1,
       "tts_ms": null,
       "reason": "ok",
       "answer": "MSA University offers 11 main faculties:\n• Engineering (5 year plan)\n• Computer Science (4 year plan (140 credits))\n• Biotechnology (4 year plan)\n• Pharmacy (5 year plan + Internship)\n• Dentistry (5 year plan + Internship)\n• Physical Therapy (5 year plan (195 credits) + Internship)\n• Management Sciences (4 year plan (Levels 1 to 4))\n• Mass Communication (4 year plan)\n• Arts and Design (4 year plan)\n• Languages (4 year plan)\n• Nutrition and Food Technology (4 year plan)\n\nWhich faculty are you interested in?"
@@ -421,8 +430,8 @@
       "lang": "ar",
       "question": "ما هي كليات جامعة MSA؟",
       "mode": "msa_faculty_guide",
-      "ttft_ms": 25.4,
-      "total_ms": 25.4,
+      "ttft_ms": 9.8,
+      "total_ms": 9.8,
       "tts_ms": null,
       "reason": "ok",
       "answer": "تضم جامعة MSA إحدى عشرة كلية رئيسية:\n• الهندسة (خطة 5 سنوات)\n• علوم الحاسب (خطة 4 سنوات (140 ساعة معتمدة))\n• التكنولوجيا الحيوية (خطة 4 سنوات)\n• الصيدلة (خطة 5 سنوات + سنة امتياز)\n• طب الفم والأسنان (خطة 5 سنوات + سنة امتياز)\n• العلاج الطبيعي (خطة 5 سنوات (195 ساعة) + سنة امتياز)\n• العلوم الإدارية (خطة 4 سنوات (المستويات 1 إلى 4))\n• الإعلام (خطة 4 سنوات)\n• الفنون والتصميم (خطة 4 سنوات)\n• اللغات (خطة 4 سنوات)\n• التغذية وتكنولوجيا الغذاء (خطة 4 سنوات)\n\nما هي الكلية التي تهتم بها؟"
@@ -434,8 +443,8 @@
       "lang": "en",
       "question": "Faculty of Engineering",
       "mode": "msa_faculty_guide",
-      "ttft_ms": 21.7,
-      "total_ms": 21.7,
+      "ttft_ms": 8.7,
+      "total_ms": 8.7,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Faculty of Engineering (5 year plan · University of Greenwich dual degree · Building C (Building 3) & Workshops Building 6):\n• Architectural Systems Engineering (ASE)\n• Computer Systems Engineering (CSE)\n• Electrical Communication and Electronic Systems (ECE)\n• Industrial Systems Engineering (ISE)\n• Mechatronics Systems Engineering (MSE)\n\nWhich major are you interested in?"
@@ -447,8 +456,8 @@
       "lang": "en",
       "question": "Faculty of Computer Science",
       "mode": "msa_faculty_guide",
-      "ttft_ms": 24.1,
-      "total_ms": 24.1,
+      "ttft_ms": 7.1,
+      "total_ms": 7.1,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Faculty of Computer Science (4 year plan (140 credits) · University of Greenwich dual degree · Building C (Building 3), Building K & Building G):\n• Computer Science Pathway (CSP)\n• Software Engineering Pathway (SEP)\n• Internet Computing Pathway (ICP)\n\nWhich major are you interested in?"
@@ -460,8 +469,8 @@
       "lang": "ar",
       "question": "كلية الهندسة",
       "mode": "msa_faculty_guide",
-      "ttft_ms": 22.6,
-      "total_ms": 22.6,
+      "ttft_ms": 10.3,
+      "total_ms": 10.3,
       "tts_ms": null,
       "reason": "ok",
       "answer": "كلية الهندسة (خطة 5 سنوات · شهادة مزدوجة مع جامعة جرينتش · مبنى C (مبنى 3) وورش مبنى 6):\n• هندسة النظم المعمارية (ASE)\n• هندسة نظم الحاسب (CSE)\n• هندسة الاتصالات والإلكترونيات (ECE)\n• هندسة النظم الصناعية (ISE)\n• هندسة نظم الميكاترونكس (MSE)\n\nما هو التخصص الذي تهتم به لعرض خطة المواد الكاملة؟"
@@ -473,8 +482,8 @@
       "lang": "en",
       "question": "Tell me about Mechatronics Engineering study plan",
       "mode": "msa_study_plan_rag",
-      "ttft_ms": 21.6,
-      "total_ms": 21.6,
+      "ttft_ms": 8.5,
+      "total_ms": 8.5,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Mechatronics Systems Engineering (MSE) · Five Year Study Plan:\n\n• Year 1 (Foundation): Engineering Mathematics 1 & 2, Engineering Physics 1 & 2, Engineering Chemistry, Mechanics, Engineering Drawing, Computing Basics, Production Tech, Academic English.\n• Year 2: Dynamics & Kinematics, Mechanics of Materials, Electric Circuits, Digital Logic Design, Electronics, Materials Science, CAD & 3D Modeling, C++ Programming.\n• Year 3: Theory of Machines, Fluid Mechanics & Hydraulics, Thermodynamics, Sensors & Actuators, Microcontrollers & Interfacing, Control Systems 1, Machine Design 1.\n• Year 4: Robotics Kinematics & Dynamics, PLC & Industrial Automation, Power Electronics & Electric Drives, Embedded Mechatronic Systems, Control Systems 2 (Digital Control), Mechanical Vibrations.\n• Year 5: Autonomous Vehicles & Drones, AI & Computer Vision in Robotics, Mechatronic System Design, Pneumatics & Smart Manufacturing, Senior Graduation Project 1 & 2, Industrial Training.\n\nTop 5 frequently asked questions about MSA University on the internet (tap any question to answer):\n1. How does the MSA British Dual Degree work and is equivalency needed in the UK?\n2. Are MSA University graduates eligible to join Egyptian Professional Syndicates?\n3. How do tuition fees, British validation fees, and annual increases work at MSA University?\n4. What scholarships and tuition discounts does MSA University offer?\n5. Can MSA students join the UK Summer Abroad Programme or transfer from another university?"
@@ -486,8 +495,8 @@
       "lang": "en",
       "question": "What are the tuition fees for each faculty?",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 28.3,
-      "total_ms": 28.3,
+      "ttft_ms": 12.2,
+      "total_ms": 12.2,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Official MSA University 2026/2027 Annual Tuition Fees Categories for Egyptians (EGP):\n• Faculty of Dentistry: Cat A 235,000 EGP | Cat B 250,000 EGP | Cat C 274,680 EGP | Cat D 350,000 EGP\n• Faculty of Physical Therapy: Cat A 145,000 EGP | Cat B 155,000 EGP | Cat C 177,500 EGP | Cat D 250,000 EGP + £335\n• Faculty of Pharmacy: Cat A 135,000 EGP | Cat B 150,000 EGP | Cat C 170,000 EGP | Cat D 210,000 EGP + £440\n• Faculty of Biotechnology: Cat A 90,000 EGP | Cat B 105,000 EGP | Cat C 126,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Nutrition & Food Technology: Cat A 90,000 EGP | Cat B 105,000 EGP | Cat C 126,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Engineering: Cat A 120,000 EGP | Cat B 130,000 EGP | Cat C 155,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Computer Science: Cat A 113,000 EGP | Cat B 123,000 EGP | Cat C 140,000 EGP | Cat D 190,000 EGP + £440\n• Faculty of Arts & Design: Cat A 95,000 EGP | Cat B 109,000 EGP | Cat C 136,000 EGP | Cat D 200,000 EGP + £335\n• Faculty of Management Sciences: Cat A 100,000 EGP | Cat B 117,000 EGP | Cat C 130,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Mass Communication: Cat A 85,000 EGP | Cat B 94,000 EGP | Cat C 105,000 EGP | Cat D 200,000 EGP + £335\n• Faculty of Languages: Cat A 60,000 EGP | Cat B 68,000 EGP | Cat C 78,750 EGP | Cat D 150,000 EGP + £335\n\nNote: British validation fees (£335 Bedfordshire or £440 Greenwich) are paid in the 1st semester each year, and full tuition is subject to a 10% to 15% annual increase.\n\nChoose any faculty below to see the exact 1st & 2nd semester split plus International (USD) fees:"
@@ -499,8 +508,8 @@
       "lang": "en",
       "question": "How much is Dentistry tuition in Category A?",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 22.9,
-      "total_ms": 22.9,
+      "ttft_ms": 8.9,
+      "total_ms": 8.9,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Official 2026/2027 Tuition Fees for Faculty of Dentistry (MSA University):\n\nEgyptian Students (EGP):\n• Category A: 1st Sem 117,500 EGP | 2nd Sem 117,500 EGP | Annual Total: 235,000 EGP\n• Category B: 1st Sem 125,000 EGP | 2nd Sem 125,000 EGP | Annual Total: 250,000 EGP\n• Category C: 1st Sem 137,340 EGP | 2nd Sem 137,340 EGP | Annual Total: 274,680 EGP\n• Category D: 1st Sem 175,000 EGP | 2nd Sem 175,000 EGP | Annual Total: 350,000 EGP\n• Accreditation: Egyptian Supreme Council of Universities Accredited.\n• Note: 4th and 5th year Dentistry students pay an extra 500 EGP/semester (or $30/semester for International students) for outpatient clinics.\n\nInternational / Non-Egyptian Students (USD):\n• Category A: 1st Sem $8,330 | 2nd Sem $5,560 | Annual Total: $13,890\n• Category B: 1st Sem $9,520 | 2nd Sem $6,360 | Annual Total: $15,880\n• Category C: 1st Sem $11,900 | 2nd Sem $7,940 | Annual Total: $19,840\n• Category D: 1st Sem $14,300 | 2nd Sem $9,500 | Annual Total: $23,800"
@@ -512,8 +521,8 @@
       "lang": "en",
       "question": "How much are Engineering tuition fees?",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 20.8,
-      "total_ms": 20.8,
+      "ttft_ms": 7.2,
+      "total_ms": 7.2,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Official 2026/2027 Tuition Fees for Faculty of Engineering (MSA University):\n\nEgyptian Students (EGP):\n• Category A: 1st Sem 48,000 EGP | 2nd Sem 72,000 EGP | Annual Total: 120,000 EGP\n• Category B: 1st Sem 52,000 EGP | 2nd Sem 78,000 EGP | Annual Total: 130,000 EGP\n• Category C: 1st Sem 62,000 EGP | 2nd Sem 93,000 EGP | Annual Total: 155,000 EGP\n• Category D: 1st Sem 80,000 EGP | 2nd Sem 120,000 EGP | Annual Total: 200,000 EGP\n• British Validation Fee (University of Greenwich): + £440 per year (paid in 1st semester).\n\nInternational / Non-Egyptian Students (USD (+ £415 UK fee)):\n• Category A: 1st Sem $4,600 | 2nd Sem $4,600 | Annual Total: $9,200\n• Category B: 1st Sem $5,260 | 2nd Sem $5,260 | Annual Total: $10,520\n• Category C: 1st Sem $6,570 | 2nd Sem $6,570 | Annual Total: $13,140\n• Category D: 1st Sem $7,900 | 2nd Sem $7,900 | Annual Total: $15,800"
@@ -525,8 +534,8 @@
       "lang": "en",
       "question": "How much are Computer Science tuition fees?",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 20.0,
-      "total_ms": 20.0,
+      "ttft_ms": 7.8,
+      "total_ms": 7.8,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Official 2026/2027 Tuition Fees for Faculty of Computer Science (MSA University):\n\nEgyptian Students (EGP):\n• Category A: 1st Sem 45,200 EGP | 2nd Sem 67,800 EGP | Annual Total: 113,000 EGP\n• Category B: 1st Sem 49,200 EGP | 2nd Sem 73,800 EGP | Annual Total: 123,000 EGP\n• Category C: 1st Sem 56,000 EGP | 2nd Sem 84,000 EGP | Annual Total: 140,000 EGP\n• Category D: 1st Sem 76,000 EGP | 2nd Sem 114,000 EGP | Annual Total: 190,000 EGP\n• British Validation Fee (University of Greenwich): + £440 per year (paid in 1st semester).\n\nInternational / Non-Egyptian Students (USD (+ £415 UK fee)):\n• Category A: 1st Sem $3,860 | 2nd Sem $3,860 | Annual Total: $7,720\n• Category B: 1st Sem $4,420 | 2nd Sem $4,420 | Annual Total: $8,840\n• Category C: 1st Sem $5,520 | 2nd Sem $5,520 | Annual Total: $11,040\n• Category D: 1st Sem $6,600 | 2nd Sem $6,600 | Annual Total: $15,800"
@@ -538,8 +547,8 @@
       "lang": "en",
       "question": "What are the international tuition fees in USD?",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 23.4,
-      "total_ms": 23.4,
+      "ttft_ms": 9.1,
+      "total_ms": 9.1,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Official MSA University 2026/2027 Annual Tuition Fees Categories for Egyptians (EGP):\n• Faculty of Dentistry: Cat A 235,000 EGP | Cat B 250,000 EGP | Cat C 274,680 EGP | Cat D 350,000 EGP\n• Faculty of Physical Therapy: Cat A 145,000 EGP | Cat B 155,000 EGP | Cat C 177,500 EGP | Cat D 250,000 EGP + £335\n• Faculty of Pharmacy: Cat A 135,000 EGP | Cat B 150,000 EGP | Cat C 170,000 EGP | Cat D 210,000 EGP + £440\n• Faculty of Biotechnology: Cat A 90,000 EGP | Cat B 105,000 EGP | Cat C 126,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Nutrition & Food Technology: Cat A 90,000 EGP | Cat B 105,000 EGP | Cat C 126,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Engineering: Cat A 120,000 EGP | Cat B 130,000 EGP | Cat C 155,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Computer Science: Cat A 113,000 EGP | Cat B 123,000 EGP | Cat C 140,000 EGP | Cat D 190,000 EGP + £440\n• Faculty of Arts & Design: Cat A 95,000 EGP | Cat B 109,000 EGP | Cat C 136,000 EGP | Cat D 200,000 EGP + £335\n• Faculty of Management Sciences: Cat A 100,000 EGP | Cat B 117,000 EGP | Cat C 130,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Mass Communication: Cat A 85,000 EGP | Cat B 94,000 EGP | Cat C 105,000 EGP | Cat D 200,000 EGP + £335\n• Faculty of Languages: Cat A 60,000 EGP | Cat B 68,000 EGP | Cat C 78,750 EGP | Cat D 150,000 EGP + £335\n\nNote: British validation fees (£335 Bedfordshire or £440 Greenwich) are paid in the 1st semester each year, and full tuition is subject to a 10% to 15% annual increase.\n\nChoose any faculty below to see the exact 1st & 2nd semester split plus International (USD) fees:"
@@ -551,8 +560,8 @@
       "lang": "en",
       "question": "What are the British validation fees?",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 25.9,
-      "total_ms": 25.9,
+      "ttft_ms": 9.9,
+      "total_ms": 9.9,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Official MSA University 2026/2027 Annual Tuition Fees Categories for Egyptians (EGP):\n• Faculty of Dentistry: Cat A 235,000 EGP | Cat B 250,000 EGP | Cat C 274,680 EGP | Cat D 350,000 EGP\n• Faculty of Physical Therapy: Cat A 145,000 EGP | Cat B 155,000 EGP | Cat C 177,500 EGP | Cat D 250,000 EGP + £335\n• Faculty of Pharmacy: Cat A 135,000 EGP | Cat B 150,000 EGP | Cat C 170,000 EGP | Cat D 210,000 EGP + £440\n• Faculty of Biotechnology: Cat A 90,000 EGP | Cat B 105,000 EGP | Cat C 126,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Nutrition & Food Technology: Cat A 90,000 EGP | Cat B 105,000 EGP | Cat C 126,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Engineering: Cat A 120,000 EGP | Cat B 130,000 EGP | Cat C 155,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Computer Science: Cat A 113,000 EGP | Cat B 123,000 EGP | Cat C 140,000 EGP | Cat D 190,000 EGP + £440\n• Faculty of Arts & Design: Cat A 95,000 EGP | Cat B 109,000 EGP | Cat C 136,000 EGP | Cat D 200,000 EGP + £335\n• Faculty of Management Sciences: Cat A 100,000 EGP | Cat B 117,000 EGP | Cat C 130,000 EGP | Cat D 200,000 EGP + £440\n• Faculty of Mass Communication: Cat A 85,000 EGP | Cat B 94,000 EGP | Cat C 105,000 EGP | Cat D 200,000 EGP + £335\n• Faculty of Languages: Cat A 60,000 EGP | Cat B 68,000 EGP | Cat C 78,750 EGP | Cat D 150,000 EGP + £335\n\nNote: British validation fees (£335 Bedfordshire or £440 Greenwich) are paid in the 1st semester each year, and full tuition is subject to a 10% to 15% annual increase.\n\nChoose any faculty below to see the exact 1st & 2nd semester split plus International (USD) fees:"
@@ -564,8 +573,8 @@
       "lang": "ar",
       "question": "ما هي المصروفات الدراسية لكليات MSA؟",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 22.9,
-      "total_ms": 22.9,
+      "ttft_ms": 16.7,
+      "total_ms": 16.7,
       "tts_ms": null,
       "reason": "ok",
       "answer": "فئات المصروفات الدراسية السنوية الرسمية بجامعة MSA للطلبة المصريين (2026/2027):\n• كلية طب الأسنان: A: 235,000 EGP | B: 250,000 EGP | C: 274,680 EGP | D: 350,000 EGP\n• كلية العلاج الطبيعي: A: 145,000 EGP | B: 155,000 EGP | C: 177,500 EGP | D: 250,000 EGP + £335\n• كلية الصيدلة: A: 135,000 EGP | B: 150,000 EGP | C: 170,000 EGP | D: 210,000 EGP + £440\n• كلية التكنولوجيا الحيوية: A: 90,000 EGP | B: 105,000 EGP | C: 126,000 EGP | D: 200,000 EGP + £440\n• كلية التغذية وتكنولوجيا الغذاء: A: 90,000 EGP | B: 105,000 EGP | C: 126,000 EGP | D: 200,000 EGP + £440\n• كلية الهندسة: A: 120,000 EGP | B: 130,000 EGP | C: 155,000 EGP | D: 200,000 EGP + £440\n• كلية علوم الحاسب: A: 113,000 EGP | B: 123,000 EGP | C: 140,000 EGP | D: 190,000 EGP + £440\n• كلية الفنون والتصميم: A: 95,000 EGP | B: 109,000 EGP | C: 136,000 EGP | D: 200,000 EGP + £335\n• كلية علوم الإدارة: A: 100,000 EGP | B: 117,000 EGP | C: 130,000 EGP | D: 200,000 EGP + £440\n• كلية الإعلام: A: 85,000 EGP | B: 94,000 EGP | C: 105,000 EGP | D: 200,000 EGP + £335\n• كلية اللغات والترجمة: A: 60,000 EGP | B: 68,000 EGP | C: 78,750 EGP | D: 150,000 EGP + £335\n\nملاحظة: تُدفع رسوم الاعتماد البريطاني (£335 بيدفوردشير أو £440 جرينتش) في الفصل الدراسي الأول، وتخضع المصروفات لزيادة سنوية من 10% إلى 15%.\n\nاختر أي كلية بالأسفل لعرض تفصيل الترم الأول والثاني ومصاريف الطلاب الأجانب بالدولار:"
@@ -577,8 +586,8 @@
       "lang": "ar",
       "question": "ما هي مصاريف كلية طب الأسنان؟",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 23.2,
-      "total_ms": 23.2,
+      "ttft_ms": 7.3,
+      "total_ms": 7.3,
       "tts_ms": null,
       "reason": "ok",
       "answer": "مصروفات كلية طب الأسنان الرسمية بجامعة MSA (2026/2027):\n\nالطلاب المصريون (بالجنيه المصري):\n• فئة A: ترم أول 117,500 EGP | ترم ثاني 117,500 EGP | الإجمالي السنوي: 235,000 EGP\n• فئة B: ترم أول 125,000 EGP | ترم ثاني 125,000 EGP | الإجمالي السنوي: 250,000 EGP\n• فئة C: ترم أول 137,340 EGP | ترم ثاني 137,340 EGP | الإجمالي السنوي: 274,680 EGP\n• فئة D: ترم أول 175,000 EGP | ترم ثاني 175,000 EGP | الإجمالي السنوي: 350,000 EGP\n• الاعتماد: معتمدة من المجلس الأعلى للجامعات المصري.\n• ملاحظة: يدفع طلاب الفرقتين الرابعة والخامسة 500 جنيه لكل ترم (أو 30 دولاراً للطلاب الأجانب) تكلفة التدريب بعيادات المرضى الخارجية.\n\nالطلاب الأجانب / غير المصريين (بالدولار الأمريكي):\n• فئة A: ترم أول $8,330 | ترم ثاني $5,560 | الإجمالي السنوي: $13,890\n• فئة B: ترم أول $9,520 | ترم ثاني $6,360 | الإجمالي السنوي: $15,880\n• فئة C: ترم أول $11,900 | ترم ثاني $7,940 | الإجمالي السنوي: $19,840\n• فئة D: ترم أول $14,300 | ترم ثاني $9,500 | الإجمالي السنوي: $23,800"
@@ -590,11 +599,11 @@
       "lang": "en",
       "question": "What scholarships does MSA University offer?",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 391.4,
-      "total_ms": 1434.6,
+      "ttft_ms": 1223.8,
+      "total_ms": 2406.2,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "MSA University offers merit and special discounts such as up to 100 percent full tuition waiver for Thanaweya Amma students, around 5 percent early application or upfront annual payment discount if a parent graduated from the same faculty."
+      "answer": "MSA University offers multiple merit and special discounts including up to 100 percent full tuition waiver for Thanaweya Amma students, around 5 percent early application or upfront annual payment discounts, and a parent legacy discount if the student's parents graduated from the same faculty."
     },
     {
       "id": 34,
@@ -603,11 +612,11 @@
       "lang": "ar",
       "question": "ما هي المنح الدراسية المتاحة في جامعة MSA؟",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 320.3,
-      "total_ms": 2643.3,
+      "ttft_ms": 1139.4,
+      "total_ms": 3439.2,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "هناك منح دراسية متاحة في الجامعة، وهي 15% خصم لوالدي الطالب إذا كان أحد الوالدين قد اcompleted أو يدرس في نفس الكلية أو ذات التخصص مع أي مؤسسة أهلية مصرية أو دولية. هذه المنحة صالحة للطلاب الذين تقدموا بطلب من قبل عام إلى آخر، ولا يمكن الجمع بينها مع الخصومات الأخرى مثل خصم الأسرة المماثلة (أو برنامج الولاء)."
+      "answer": "منحت متنوعة متاحة للطلاب في الجامعة، بما فيها الخصومات والمنح الخاصة التي يمكن أن تكون معروضة وفقًا للفئة أو المدرسة. من بين هذه المنح، هناك خصم 15% لأولياء الأمور الذين يدرسون في نفس الكلية أو ذات التخصص من أي جامعة مصرية أو دولية موثوقة. هذا الخصم متاح للطلاب لمدة دراساتهم الكاملة وله تطبيق على جميع السنوات الدراسية."
     },
     {
       "id": 35,
@@ -616,11 +625,11 @@
       "lang": "en",
       "question": "What is the attendance policy at MSA University?",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 178.1,
-      "total_ms": 1846.3,
-      "tts_ms": 2341.5,
+      "ttft_ms": 781.4,
+      "total_ms": 2812.7,
+      "tts_ms": 2289.9,
       "reason": "ok",
-      "answer": "At MSA University, students must maintain a minimum of 75 percent attendance across all lectures, tutorials, and laboratories for each module. Absence beyond this rate (even with medical or emergency absences) results in deprivation from the final exam and automatic failure in that module. Late entry is permitted only during the first 5 minutes; after 5 minutes, students are marked absent."
+      "answer": "At MSA University, students must maintain a minimum of 75 percent attendance across all lectures, tutorials, and laboratories for each module. Absence due to medical or emergency reasons does not exempt from this rule; it results in deprivation from the final exam and automatic failure if below 75% attendance (even with such absences). Late entry is permitted only during the first 5 minutes of regular classes but after that time, students are marked absent."
     },
     {
       "id": 36,
@@ -629,11 +638,11 @@
       "lang": "en",
       "question": "How can I be exempt from the English Language Placement Test ELPT?",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 191.3,
-      "total_ms": 1309.0,
+      "ttft_ms": 1050.6,
+      "total_ms": 2366.5,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "You may be eligible to skip the English Language Placement Test (ELPT) if you meet certain criteria, such as being a native speaker of English or having completed high school in an English-speaking country. Always check with MSA Admissions for specific exemptions and requirements."
+      "answer": "You may be eligible to skip the English Language Placement Test (ELPT) if you meet certain criteria, such as having completed a specific level of proficiency in another language or demonstrating sufficient knowledge through previous academic achievements. Always check with MSA Admissions for detailed eligibility requirements and any exemptions available based on your background."
     },
     {
       "id": 37,
@@ -642,11 +651,11 @@
       "lang": "en",
       "question": "What documents are required for admission at MSA University?",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 178.9,
-      "total_ms": 1900.0,
+      "ttft_ms": 1000.2,
+      "total_ms": 2934.5,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "For admission to MSA University, applicants must achieve the English proficiency level as determined by On-Campus Testing and reserve an online exam slot. They also need five recent personal photos, two original computerized birth certificates (for Egyptians) or a certified copy from their embassy for non-Egyptians, copies of student's National ID and passport if available, and military service forms for Egyptian male students."
+      "answer": "For admission to MSA University, applicants must achieve the required English proficiency level and provide five recent personal photos. Additionally, they need two original computerized birth certificates (for Egyptians) or a certified copy from their embassy/ministry of foreign affairs (non-Egyptians). Identification documents include copies of student's National ID and passport if available. For Egyptian male students only, military service forms Namouzag 2 + Gond are mandatory."
     },
     {
       "id": 38,
@@ -655,11 +664,11 @@
       "lang": "en",
       "question": "What are the minimum admission scores for MSA faculties?",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 160.2,
-      "total_ms": 1422.0,
+      "ttft_ms": 1001.4,
+      "total_ms": 2254.7,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "The minimum admission scores required by various MSA faculties vary:\n\n1. Faculty of Dentistry:\n   Minimum cumulative GPA requirement is 3.0 to 3.5.\n\n2. All other MSA faculties (excluding Dental):\n   The minimum cumulative GPA required is 2.0."
+      "answer": "The minimum admission scores required by various MSA faculties vary:\n\n1. Faculty of Dentistry:\n   Minimum cumulative GPA requirement is 3.0 to 3.5.\n\n2. All other MSA faculties (excluding Dental):\n   The minimum cumulative GPA requirement is 2.0."
     },
     {
       "id": 39,
@@ -668,8 +677,8 @@
       "lang": "en",
       "question": "What are the transfer student requirements at MSA University?",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 142.5,
-      "total_ms": 1339.6,
+      "ttft_ms": 724.7,
+      "total_ms": 1984.5,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Transfer students to MSA University typically need to submit their original academic transcripts from previous institutions along with a copy of their passport. They may also be required to provide proof of English proficiency if not native speakers, and any additional documentation deemed necessary by the university for admission review."
@@ -681,8 +690,8 @@
       "lang": "en",
       "question": "How much are the MSA bus fees?",
       "mode": "msa_tuition_guide",
-      "ttft_ms": 22.4,
-      "total_ms": 22.4,
+      "ttft_ms": 9.6,
+      "total_ms": 9.6,
       "tts_ms": null,
       "reason": "ok",
       "answer": "Official MSA University Bus Fees (paid per semester):\n• October / Motamayez / Ashgar / Dream / October Gardens / Al Khamayel / Palm Hills / New Giza / Hadayek El Ahram / Sheikh Zayed / Beverly Hills: 12,000 EGP\n• Haram / Faisal / Mariouteya / Mohandessin / Bahr El Aazam: 14,000 EGP\n• El Sayyeda Zeinab / El Manial: 15,000 EGP\n• Maadi / Mokattam / Nasr City / Heliopolis / Masr El Gedida / Shubra: 17,000 EGP\n• New Cairo / Suez Bridge / Helwan / 15 May: 18,000 EGP\n• Al Rehab: 23,000 EGP | Madinaty: 25,000 EGP\n\nTo reserve & pay: email Bus-payment@msa.edu.eg with your full name, student ID, and area, or visit the Bus Room at Room K108 (Building K)."
@@ -694,11 +703,11 @@
       "lang": "ar",
       "question": "ما هي قواعد الحضور والغياب في جامعة MSA؟",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 251.6,
-      "total_ms": 520.5,
-      "tts_ms": 488.0,
+      "ttft_ms": 874.3,
+      "total_ms": 1214.6,
+      "tts_ms": 979.8,
       "reason": "ok",
-      "answer": "لا يوجد أي قيود أو حدود للحضور أو الغياب في الجامعة."
+      "answer": "لا يوجد أي قيود أو حدود محددة للحضور أو الغياب في الجامعة."
     },
     {
       "id": 42,
@@ -707,11 +716,11 @@
       "lang": "ar",
       "question": "ما هي الأوراق المطلوبة للتقديم في جامعة MSA؟",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 239.9,
-      "total_ms": 3259.1,
+      "ttft_ms": 546.5,
+      "total_ms": 3312.8,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "الأوراق المطلوبة للتقديم في جامعة MSA تشمل:\n\n1. شهادة الثانوية أو الدبلوم.\n2. سيرة ذاتية مكتوب عليها البيانات الشخصية وخبراتك التعليمية والمهنية.\n3. نسخة من الشهادات الجامعية (إذا كانت لديك).\n4. صورة شخصية حديثة.\n5. إجابة على اختبارات اللغة الإنجليزية أو تقييم مهارات اللغة الإنجليزية.\n\nللحصول على أحدث المعلومات، يرجى الاطلاع على الموقع الرسمي للجامعة أو الاتصال بخدمة الطال"
+      "answer": "الأوراق المطلوبة للتقديم في جامعة MSA تشمل:\n\n1. شهادة الثانوية أو الباكستاني.\n2. سيرة ذاتية مكتوبتين باللغة العربية والإنجليزية.\n3. جملة من الأسئلة التوجيهية للفصل الدراسي.\n4. صورة شخصية حديثة.\n\nإذا كان السياق يشير إلى أن هناك تغييرات أو إضافات في المعايير، يجب الرجوع إلى المستند الرسمي للحصول على المعلومات الدقيقة والتحديثة."
     },
     {
       "id": 43,
@@ -720,11 +729,11 @@
       "lang": "ar",
       "question": "ما هي شروط التحويل من جامعة أخرى إلى MSA؟",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 227.4,
-      "total_ms": 3209.5,
+      "ttft_ms": 892.2,
+      "total_ms": 3960.9,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "شروط التحول من جامعة أخرى إلى مدرسة أكتوبر للعلوم الحديثة والآداب (MSA) تتضمن:\n\n1. يجب أن يكون الطالب قد حصل على موافقة ورقم جواز سفر رسمي.\n2. يجب تقديم طلب التقديم الكامل مع مقابلة الأكاديمية، بالإضافة إلى اختبار اللغة الإنجليزية للطلاب (ELPT).\n3. بعد الانتهاء من جميع الخطوات المذكورة في السياق، يمكن الطالب أن يطلب رسمically سحب ملفه فقط بعد الحصول على موافقة ورقم جواز سفر"
+      "answer": "شروط التحول من جامعة أخرى إلى مدرسة أكتوبر للعلوم الحديثة والآداب (MSA) تتضمن:\n\n1. يجب أن يكون الطالب قد حصل على موافقة وقبول رسمي من قبل عامل إرشاد الجامعة.\n\n2. يجب أن يحصل الطالب على خطاب سحب رسمي فقط بعد الانتهاء من التسجيل النهائي والموافقة الإدارية.\n\n3. للطلاب في كلية الطب، يجب أن يكون معدل الجامعات الأصلية بين 3.0 و 3.5.\n\n4. بالنسبة لجميع الفروع الأخرى في مدرسة أكتوبر للعلوم الحديثة"
     },
     {
       "id": 44,
@@ -733,37 +742,37 @@
       "lang": "ar",
       "question": "كيف يتم الإعفاء من امتحان الإنجليزي ELPT؟",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 253.9,
-      "total_ms": 3203.4,
+      "ttft_ms": 863.5,
+      "total_ms": 3680.2,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "يتم الإعفاء من الامتحان الإنجليزي ELPT للطلاب الذين持有证书中的任意一种：\n\n- IELTS & TOEFL certificate holders (持IELTS或TOEFL证书的学生)\n- IGCSE certificate holders with English grade minimum B or 6+ (IGCSE英语成绩不低于B级或6+的考生)\n- IB (International Baccalaureate) & Canadian Diploma certificate holders\n- American Diploma holder with EST score of at least 55 (持有EST考试分数至少为55分的学生)\n\nللحصول على هذه الإعفاءات، يجب إرسال شهادات الامتحان إلى"
+      "answer": "يتم الإعفاء من إجراء الامتحان الإنجليزي ELPT للطلاب الذين持有证书如下：\n\n- IELTS & TOEFL certificate holders (持IELTS或TOEFL证书的学生)\n- IGCSE certificate holders with English grade minimum B or 6+ (IGCSE英语成绩不低于B级或6+的考生)\n- IB (International Baccalaureate) & Canadian Diploma certificate holders\n- American Diploma holder(s), specifically those who have EST score of at least 55 (EST考试中，美国学士学位持有者最低要求为至少55分)."
     },
     {
       "id": 45,
       "status": "PASS",
-      "category": "8. Course RAG",
+      "category": "8. Campus Extras",
       "lang": "en",
-      "question": "What is breadth first search in artificial intelligence?",
+      "question": "What British universities validate MSA University dual degrees?",
       "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 219.1,
-      "total_ms": 1419.5,
+      "ttft_ms": 763.8,
+      "total_ms": 1304.6,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "Breadth-first search (BFS) is a un-informed search algorithm that explores all possible paths from the start node simultaneously, expanding one level at a time. It ensures finding the shortest path to the goal by exploring nodes closest to the starting point before moving towards more distant ones."
+      "answer": "The British universities that partner with MSA University for validating their dual degrees include the University of Greenwich and the University of Bedfordshire."
     },
     {
       "id": 46,
       "status": "PASS",
-      "category": "8. Course RAG",
-      "lang": "en",
-      "question": "What does the 8086 microprocessor Bus Interface Unit do?",
-      "mode": "chromadb_rag+ollama:qwen2.5:1.5b-instruct-q4_K_M",
-      "ttft_ms": 175.5,
-      "total_ms": 1656.5,
+      "category": "8. Campus Extras",
+      "lang": "ar",
+      "question": "ما هي مصاريف أتوبيسات جامعة MSA؟",
+      "mode": "msa_tuition_guide",
+      "ttft_ms": 9.1,
+      "total_ms": 9.1,
       "tts_ms": null,
       "reason": "ok",
-      "answer": "The Data Bus Buffer interfaces the 8255 to the microprocessor data bus (D0-D7), managing internal and external transfers of both data and control. The Read Write Control Logic manages all these operations, including selecting one of three ports or a control word register based on address lines A0 and A1 in conjunction with chip select."
+      "answer": "رسوم أتوبيسات جامعة MSA الرسمية (تُدفع لكل فصل دراسي):\n• أكتوبر – المتميز – أشجار – دريم – حدائق أكتوبر – الخمائل – بالم هيلز – نيو جيزة – حدائق الأهرام – الشيخ زايد – بيفرلي هيلز: 12,000 جنيه\n• الهرم – فيصل – المريوطية – المهندسين – بحر الأعظم: 14,000 جنيه\n• السيدة زينب – المنيل: 15,000 جنيه\n• المعادي – المقطم – مدينة نصر – مصر الجديدة – شبرا: 17,000 جنيه\n• القاهرة الجديدة – جسر السويس – حلوان – 15 مايو: 18,000 جنيه\n• الرحاب: 23,000 جنيه | مدينتي: 25,000 جنيه\n\nللحجز والدفع: أرسل الاسم والرقم الجامعي والمنطقة إلى Bus-payment@msa.edu.eg أو قم بزيارة غرفة الأتوبيس K108 في مبنى K."
     },
     {
       "id": 47,
@@ -772,8 +781,8 @@
       "lang": "en",
       "question": "Who won the 2022 FIFA World Cup in Qatar?",
       "mode": "rag_not_in_records",
-      "ttft_ms": 62.7,
-      "total_ms": 62.7,
+      "ttft_ms": 52.9,
+      "total_ms": 52.9,
       "tts_ms": null,
       "reason": "ok",
       "answer": "I don't have that information in my faculty records.\nPlease check with Student Affairs.\n\nWould you like me to guide you to the Student Affairs location?"
@@ -785,8 +794,8 @@
       "lang": "en",
       "question": "What is the recipe for chocolate cake?",
       "mode": "rag_not_in_records",
-      "ttft_ms": 61.6,
-      "total_ms": 61.6,
+      "ttft_ms": 51.4,
+      "total_ms": 51.4,
       "tts_ms": null,
       "reason": "ok",
       "answer": "I don't have that information in my faculty records.\nPlease check with Student Affairs.\n\nWould you like me to guide you to the Student Affairs location?"
@@ -798,8 +807,8 @@
       "lang": "ar",
       "question": "من فاز بكأس العالم في قطر؟",
       "mode": "rag_not_in_records",
-      "ttft_ms": 241.1,
-      "total_ms": 627.1,
+      "ttft_ms": 1131.4,
+      "total_ms": 1524.3,
       "tts_ms": null,
       "reason": "ok",
       "answer": "لا تتوفر هذه المعلومة في سجلات الكلية لدي.\nيرجى مراجعة شؤون الطلاب.\n\nهل تريد أن أرشدك إلى موقع شؤون الطلاب؟"
@@ -811,8 +820,8 @@
       "lang": "ar",
       "question": "ما هي عاصمة البرازيل؟",
       "mode": "rag_not_in_records",
-      "ttft_ms": 253.0,
-      "total_ms": 371.2,
+      "ttft_ms": 1216.0,
+      "total_ms": 1334.1,
       "tts_ms": null,
       "reason": "ok",
       "answer": "لا تتوفر هذه المعلومة في سجلات الكلية لدي.\nيرجى مراجعة شؤون الطلاب.\n\nهل تريد أن أرشدك إلى موقع شؤون الطلاب؟"
