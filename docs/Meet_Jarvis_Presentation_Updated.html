@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meet Jarvis, the Offline Campus Guide · Updated Architecture &amp; Benchmarks</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --navy: #042B49;
+  --green: #549648;
+  --gold: #B57F00;
+  --bg: #FFFFFF;
+  --surface: #F1F5F8;
+  --surface-2: #E3EBF1;
+  --fg: #0B2236;
+  --fg-2: #3C556B;
+  --line: #CCD8E2;
+  --accent: #3F7F35;
+  --font-body: 'Manrope', 'Segoe UI', Tahoma, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #021B2E; --surface: #042B49; --surface-2: #0C4068; --fg: #F3F7FA; --fg-2: #B9CBDA;
+    --line: #1A5584; --accent: #8ACB7C; --gold: #FFB606; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.62;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px));
+  padding-block: 0 72px;
+}
+.col { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; font-weight: 700; }
+h3 { font-size: 1.125rem; font-weight: 600; }
+p { margin: 0; text-wrap: pretty; }
+.lede { font-size: 1.1rem; color: var(--fg-2); }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+section { display: flex; flex-direction: column; gap: 16px; }
+.mono { font-family: var(--font-mono); font-size: 0.875em; }
+code { font-family: var(--font-mono); font-size: 0.85em; background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }
+strong { font-weight: 700; }
+
+/* Hero */
+.hero { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; padding-top: 48px; }
+.hero-text { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.nour { width: 170px; height: 170px; }
+.nour .float { animation: float 4.8s cubic-bezier(0.22,1,0.36,1) infinite alternate; transform-box: fill-box; }
+.nour .blink { animation: blink 5s cubic-bezier(0.22,1,0.36,1) infinite; transform-box: fill-box; transform-origin: center; }
+.nour .tassel { animation: sway 3.6s cubic-bezier(0.22,1,0.36,1) infinite alternate; transform-box: fill-box; transform-origin: 0 0; }
+@keyframes float { to { transform: translateY(-7px); } }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes sway { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+@media (max-width: 560px) { .hero { grid-template-columns: 1fr; } .nour { width: 130px; height: 130px; } }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.fact { background: var(--surface); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); }
+.fact b { font-size: 1.3rem; font-variant-numeric: tabular-nums; color: var(--navy); }
+@media (prefers-color-scheme: dark) { .fact b { color: var(--accent); } }
+.fact span { color: var(--fg-2); font-size: 0.85rem; }
+
+/* What's New Grid */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.card h3 { font-size: 1rem; }
+.card p { font-size: 0.92rem; color: var(--fg-2); }
+
+/* Journey */
+.journey { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.step { display: grid; grid-template-columns: 44px 1fr; gap: 16px; }
+.rail { display: flex; flex-direction: column; align-items: center; }
+.dot { width: 36px; height: 36px; border-radius: 50%; background: var(--navy); color: #FFFFFF; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 500; flex: none; }
+.line { width: 2px; flex: 1; background: var(--line); margin: 4px 0; }
+.step:last-child .line { display: none; }
+.body { padding-bottom: 26px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tool { font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent); }
+.like { background: var(--surface); border-radius: 10px; padding: 10px 14px; color: var(--fg-2); font-size: 0.94rem; }
+.like b { color: var(--fg); }
+
+.concept { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Quantization demo */
+.quant { display: flex; flex-direction: column; gap: 14px; }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 4px; gap: 4px; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 0.875rem; font-weight: 600; border: 0; border-radius: 999px; padding: 6px 14px; background: transparent; color: var(--fg-2); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--green); color: #FFFFFF; }
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: 150px 1fr 76px; gap: 10px; align-items: center; font-size: 0.875rem; }
+.bar-track { background: var(--surface-2); border-radius: 6px; height: 22px; position: relative; overflow: hidden; }
+.bar-fill { position: absolute; inset: 0 auto 0 0; background: var(--green); border-radius: 6px; transform-origin: left; transition: transform 500ms cubic-bezier(0.22,1,0.36,1); width: 100%; }
+.bar-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.ram-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--gold); }
+.legend { font-size: 0.8125rem; color: var(--fg-2); display: flex; gap: 16px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.digits { font-family: var(--font-mono); font-size: 0.9rem; background: var(--surface-2); border-radius: 10px; padding: 12px 14px; overflow-x: auto; white-space: nowrap; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.8rem; color: var(--fg-2); font-weight: 600; background: var(--surface); }
+tr:last-child td { border-bottom: 0; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.ok { background: rgba(84,150,72,0.18); color: var(--accent); }
+.warn { background: rgba(255,182,6,0.22); color: var(--gold); }
+.new-tag { background: rgba(4,43,73,0.12); color: var(--navy); }
+@media (prefers-color-scheme: dark) { .new-tag { background: rgba(138,203,124,0.2); color: var(--accent); } }
+.limits { margin: 0; padding-left: 20px; color: var(--fg-2); }
+.limits li { margin-bottom: 6px; }
+.limits b { color: var(--fg); }
+.foot { color: var(--fg-2); font-size: 0.875rem; border-top: 1px solid var(--line); padding-top: 20px; }
+</style>
+</head>
+<body>
+<div class="col">
+
+  <header class="hero">
+    <div class="hero-text">
+      <span class="eyebrow">MSA University · AI Project · GA P2 · Updated Edition</span>
+      <h1>Meet Jarvis, the Offline Bilingual Campus Guide</h1>
+      <p class="lede">An offline, bilingual voice and touch kiosk that welcomes new students at MSA University. Ask by voice (<strong>1-click Siri mode</strong> or <strong>Hold K / L</strong>) or touch in Egyptian Arabic or English — Jarvis listens, searches <strong>241 indexed official MSA campus vectors</strong>, answers in <strong>under 1 second</strong>, and speaks aloud with real lip-sync, all on one local machine with zero internet.</p>
+    </div>
+    <svg class="nour" viewBox="40 20 160 210" role="img" aria-label="Jarvis, the MSA campus guide avatar">
+      <g class="float">
+        <rect x="34" y="112" width="20" height="44" rx="10" fill="#549648"/>
+        <rect x="186" y="112" width="20" height="44" rx="10" fill="#549648"/>
+        <rect x="100" y="190" width="40" height="16" rx="8" fill="#C9D6E2"/>
+        <path d="M78 214C86 202 154 202 162 214Z" fill="#FFB606"/>
+        <rect x="48" y="74" width="144" height="122" rx="54" fill="#F4F1EA" stroke="#C9D6E2" stroke-width="2"/>
+        <rect x="66" y="96" width="108" height="78" rx="36" fill="#042B49"/>
+        <g class="blink"><ellipse cx="98" cy="128" rx="11" ry="14" fill="#8ACB7C"/><ellipse cx="142" cy="128" rx="11" ry="14" fill="#8ACB7C"/></g>
+        <circle cx="102" cy="122" r="3.5" fill="#FFFFFF"/><circle cx="146" cy="122" r="3.5" fill="#FFFFFF"/>
+        <path d="M108 154C114 160 126 160 132 154" stroke="#FFB606" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+        <rect x="90" y="66" width="60" height="18" rx="6" fill="#021B2E"/>
+        <path d="M120 36L182 58L120 80L58 58Z" fill="#021B2E"/>
+        <circle cx="120" cy="58" r="4" fill="#FFB606"/>
+        <g class="tassel"><path d="M120 58L170 62L170 86" stroke="#FFB606" stroke-width="3" stroke-linecap="round" fill="none"/><rect x="165" y="84" width="10" height="16" rx="4" fill="#FFB606"/></g>
+      </g>
+    </svg>
+  </header>
+
+  <div class="facts" aria-label="Measured system metrics">
+    <div class="fact"><b>50 / 50</b><span>bilingual Q&amp;A tests passed (100%)</span></div>
+    <div class="fact"><b>0.23 s</b><span>avg Qwen 2.5 RAG first token (max 0.39 s)</span></div>
+    <div class="fact"><b>0.04 s</b><span>avg instant structured answers</span></div>
+    <div class="fact"><b>241</b><span>ChromaDB vectors (10 MSA guides)</span></div>
+    <div class="fact"><b>1.22 s</b><span>avg offline Piper TTS delay (10× RT)</span></div>
+  </div>
+
+  <!-- WHAT IS NEW SECTION -->
+  <section>
+    <span class="eyebrow">What Is New in This Release</span>
+    <h2>Major Upgrades Since the Initial Prototype</h2>
+    <div class="grid-2">
+      <div class="card">
+        <span class="pill ok">Sub-2s Target Achieved</span>
+        <h3>Streaming NDJSON + GPU Warmup (3–12 s → 0.23 s TTFT)</h3>
+        <p>Added live token streaming (<code>POST /api/ask-stream</code>), GPU VRAM residency (<code>keep_alive: 60m</code>), pre-cached lexical token index, compact top-2 RAG prompts, and Arabic→English keyword bridging. Every single RAG test now starts streaming in <strong>0.14–0.39 s</strong>.</p>
+      </div>
+      <div class="card">
+        <span class="pill ok">100% Pure MSA Knowledge Base</span>
+        <h3>10 Official 2026/27 MSA Guides · 241 Clean Vectors</h3>
+        <p>Indexed <strong>10 official MSA 2026/2027 guides</strong> (full EGP/USD Categories A–D tuition tables, UK £440/£335 validation fees, per-semester bus fees, scholarships, Food Court, study plans, and letter-only rooms) into <strong>147 chunks + 94 verified Q&amp;As</strong> with zero off-topic noise.</p>
+      </div>
+      <div class="card">
+        <span class="pill ok">1-Click Siri + Push-to-Talk</span>
+        <h3>Hold <code>K</code> (EN) / Hold <code>L</code> (Arabic) + Clickable Jarvis Orb</h3>
+        <p>Direct local microphone capture via <code>sounddevice</code> with 0.25 s adaptive room-noise calibration, live Siri waveform bars, Web Audio chimes, and snappy <strong>1.15 s silence auto-stop</strong> — works offline even when browsers block <code>getUserMedia</code>.</p>
+      </div>
+      <div class="card">
+        <span class="pill ok">Egyptian Arabic Voice Upgrade</span>
+        <h3>Dual Whisper STT (<code>base</code> EN + <code>small</code> AR) &amp; Room-Code Parser</h3>
+        <p>Upgraded Arabic STT to <strong>Whisper <code>small</code></strong> (483 MB, INT8) plus an Egyptian spoken room-code normalizer (<code>سي مية وحداشر</code> → <code>C111</code>, <code>دي مية وستاشر</code> → <code>D116</code>) achieving 100% accuracy on Arabic room queries.</p>
+      </div>
+      <div class="card">
+        <span class="pill ok">Natural Arabic &amp; Zero Overlap</span>
+        <h3>Tuned Piper Neural TTS + Concurrency Guards</h3>
+        <p>Replaced robotic SAPI/browser voices with cached <strong>Piper ONNX</strong> neural voices (<code>ar_JO-kareem-medium</code> tuned at <code>length_scale=0.76</code> + <code>en_US-lessac-medium</code>). Added <code>AbortController</code> + sequence tokens so rapid clicks never overlap audio, plus concise summaries for 11-row tables.</p>
+      </div>
+      <div class="card">
+        <span class="pill ok">Edge Deployment Ready</span>
+        <h3>INT4 ONNX Export (936 MB) + 1-Click Installers</h3>
+        <p>Exported <code>qwen2.5-1.5b-int4</code> ONNX for non-Ollama edge runtimes, added <code>scripts/setup_offline_models.py</code> &amp; <code>start_jarvis.ps1</code>, and verified <strong>50/50 bilingual Q&amp;A tests</strong> + <strong>20-call TTS benchmark</strong> stored in GitHub.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPLETE ALGORITHM & MODEL SELECTION MATRIX -->
+  <section>
+    <span class="eyebrow">Algorithm &amp; Model Architecture</span>
+    <h2>Which Algorithm We Selected for Every Task (and Why)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Pipeline Stage</th>
+            <th>Selected Algorithm / Model &amp; Version</th>
+            <th>English Path</th>
+            <th>Arabic Path</th>
+            <th>Why Selected</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Audio Capture &amp; VAD</strong></td>
+            <td><code>sounddevice 0.5.6</code> (PortAudio 16 kHz mono) + Adaptive RMS Noise Floor + <strong>Silero VAD</strong></td>
+            <td>Hold/Tap <code>K</code> or click Jarvis orb</td>
+            <td>Hold/Tap <code>L</code> or click <code>عربي [L]</code></td>
+            <td>Auto-calibrates room noise in 0.25 s, trims dead silence, auto-stops 1.15 s after speech, and bypasses browser mic permission/cloud issues.</td>
+          </tr>
+          <tr>
+            <td><strong>2. Speech-to-Text (STT)</strong></td>
+            <td><code>faster-whisper 1.2.1</code> on <code>CTranslate2 4.9.2</code> (INT8 CPU)</td>
+            <td><strong>Whisper <code>base</code></strong> (74M params, 145 MB, ~1.0–1.7 s)</td>
+            <td><strong>Whisper <code>small</code></strong> (244M params, 483 MB) + Egyptian Room-Code Normalizer</td>
+            <td><code>base</code> is ultra-fast for English; <code>small</code> cuts Egyptian Arabic errors in half and decodes spoken room letters/numbers (<code>سي ١١١</code> → <code>C111</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>3. Data Gathering &amp; Parsing</strong></td>
+            <td><code>pypdf 7.2</code>, <code>python-docx 1.2</code>, <code>python-pptx 1.0.2</code> + Sentence-Aware Sliding Window Chunker</td>
+            <td>768-char chunks, 96-char overlap, heading + source metadata</td>
+            <td>Same pipeline + UTF-8 Arabic preservation &amp; script ratio tagging</td>
+            <td>Zero cloud OCR/API dependencies; preserves headings and tables across all 10 official MSA guides and exports ChromaDB/JSONL/CSV/ZIP.</td>
+          </tr>
+          <tr>
+            <td><strong>4. Embeddings &amp; Vector RAG</strong></td>
+            <td><strong>Persistent ChromaDB <code>1.5.9</code></strong> (HNSW Cosine) + <strong><code>nomic-embed-text</code></strong> (768-dim)</td>
+            <td>Hybrid score: <code>0.72</code> Cosine + <code>0.28</code> pre-cached token overlap</td>
+            <td>Same + Arabic orthographic normalization + <strong>AR→EN campus keyword bridge</strong></td>
+            <td>Retrieves exact MSA guide chunks in &lt;35 ms even across languages (Arabic query → English official tuition/transfer guide). Includes 384-dim Blake2b local fallback.</td>
+          </tr>
+          <tr>
+            <td><strong>5. Fast-Path Structured Engine</strong></td>
+            <td>Deterministic Bilingual Rule &amp; Table Engine (<code>dataset_builder.py</code> + <code>msa_curricula.py</code>)</td>
+            <td>Rooms (letter-only), Gates 1–4, 11 Faculties→Majors, Tuition A–D, Bus Fees, Food Court</td>
+            <td>Identical full Arabic dialogs &amp; tables in <code>20–50 ms</code></td>
+            <td>Zero hallucination risk for mission-critical numbers (tuition EGP/USD, UK £440/£335, room locations, bus fees) and 50× faster than LLM generation.</td>
+          </tr>
+          <tr>
+            <td><strong>6. Generative LLM (Ollama)</strong></td>
+            <td><strong>Ollama <code>v0.40.21</code></strong> (<code>llama.cpp</code> Vulkan GTX 1050) running <strong><code>qwen2.5:1.5b-instruct-q4_K_M</code></strong> (986 MB)</td>
+            <td>Open-ended policies, bylaws, scholarships, admission rules &amp; British dual degrees (<code>0.14–0.39 s</code> TTFT)</td>
+            <td>Same Qwen 2.5 1.5B model with strict Arabic prompt + cross-lingual AR←EN translation</td>
+            <td>Beat Llama 3.2 1B (over-refused valid docs) and Phi-3 Mini 3.8B (20–32 s, broken Arabic). Fits in 986 MB VRAM with <code>repeat_penalty=1.18</code> &amp; <code>temp=0.1</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>7. Anti-Hallucination Guardrails</strong></td>
+            <td>3-Layer Defense: Retrieval Gate + <code>NOT_IN_RECORDS</code> Prompt + Grounding Token Check</td>
+            <td>Rejects off-topic queries → Student Affairs (Building B / SSB)</td>
+            <td>Cross-lingual aware grounding → شؤون الطلاب (مبنى B)</td>
+            <td>Prevents small-model hallucinations (e.g., World Cup, recipes, capitals) with 100% pass rate across all EN &amp; AR safety tests.</td>
+          </tr>
+          <tr>
+            <td><strong>8. Text-to-Speech (TTS)</strong></td>
+            <td><strong>Piper Neural TTS <code>1.9.0</code></strong> (VITS on <code>onnxruntime 1.32.0</code>) + Web Audio <code>AnalyserNode</code> lip-sync</td>
+            <td><strong><code>en_US-lessac-medium</code></strong> (avg <code>1.09 s</code>, RTF 0.106)</td>
+            <td><strong><code>ar_JO-kareem-medium</code></strong> (avg <code>1.35 s</code>, tuned <code>length_scale=0.76</code>, vocalized MSA terms)</td>
+            <td>100% offline natural neural speech (~10× real time), fixes Windows SAPI missing Arabic / letter-by-letter glitches, and drives live SVG lip-sync.</td>
+          </tr>
+          <tr>
+            <td><strong>9. Kiosk UI &amp; Server</strong></td>
+            <td><strong>Flask <code>3.1.3</code></strong> (NDJSON streaming) + Vanilla JS/SVG MSA Kiosk (<code>/edge</code>)</td>
+            <td>LTR MSA Light/Dark theme, AbortController concurrency guard</td>
+            <td>Automatic RTL layout, localized quick-prompt chips, Stop &amp; Mute controls</td>
+            <td>Lightweight (&lt;100 KB UI), zero frontend framework bloat, ready for 7-inch Raspberry Pi Chromium <code>--kiosk</code> display.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- HOW ARABIC VS ENGLISH ANSWERING WORKS -->
+  <section class="concept">
+    <span class="eyebrow">Bilingual Intelligence</span>
+    <h2>How Jarvis Answers in English vs. Arabic</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>English Answering Pipeline</h3>
+        <p><strong>Voice In:</strong> Hold <code>K</code> → <code>faster-whisper:base</code> (145 MB).<br>
+        <strong>Instant Path (20–50 ms):</strong> Exact room/gate directions, 11 faculties → majors → study plans, 2026/27 EGP/USD tuition, bus fees, food court.<br>
+        <strong>Open-Book RAG (0.14–0.39 s TTFT):</strong> <code>nomic-embed-text</code> + ChromaDB top-2 chunks → <strong>Qwen 2.5 1.5B Q4_K_M</strong> streams concise English.<br>
+        <strong>Voice Out:</strong> Piper <code>en_US-lessac-medium</code> (avg 1.09 s).</p>
+      </div>
+      <div class="card">
+        <h3>Arabic Answering Pipeline (Egyptian &amp; MSA)</h3>
+        <p><strong>Voice In:</strong> Hold <code>L</code> (or <code>K</code> in عربي mode) → <code>faster-whisper:small</code> (483 MB) + Egyptian room-code decoder (<code>دي مية وستاشر</code> → <code>D116</code>).<br>
+        <strong>Cross-Lingual RAG:</strong> Arabic orthographic stemmer + <strong>AR→EN campus keyword bridge</strong> retrieves English/Arabic MSA guides → <strong>Qwen 2.5 1.5B Q4_K_M</strong> translates &amp; answers strictly in Arabic (never translating "MSA").<br>
+        <strong>Voice Out:</strong> Piper <code>ar_JO-kareem-medium</code> (avg 1.35 s, tuned <code>length_scale=0.76</code>, vocalized MSA terms, Latin parentheticals stripped).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- OLLAMA VERSION & QUANTIZATION SPOTLIGHT -->
+  <section class="concept" aria-labelledby="ollama-h">
+    <span class="eyebrow">Ollama &amp; Quantization Deep-Dive</span>
+    <h2 id="ollama-h">Why Ollama <code>v0.40.21</code> + <code>qwen2.5:1.5b-instruct-q4_K_M</code>?</h2>
+    <p>We run <strong>Ollama <code>v0.40.21</code></strong> locally on <code>http://127.0.0.1:11434</code> (zero external network calls). Under the hood, Ollama uses <strong><code>llama.cpp</code></strong> with hardware acceleration — on our development machine it automatically engages the <strong>Vulkan backend on NVIDIA GeForce GTX 1050 (3.1 GiB VRAM)</strong>, evaluating prompts at <strong>340–386 tokens/sec</strong> and generating tokens at <strong>47 tokens/sec</strong>.</p>
+    <p><strong>Why this exact model tag (<code>qwen2.5:1.5b-instruct-q4_K_M</code>):</strong></p>
+    <ul class="limits">
+      <li><b>1.5B Instruct-tuned architecture:</b> Specifically fine-tuned for multilingual instruction-following, making its Arabic grammar and cross-lingual English→Arabic summarization far stronger than Llama 3.2 1B or Phi-3 3.8B.</li>
+      <li><b><code>Q4_K_M</code> 4-bit K-quantization:</b> Compresses the 16-bit weights (~3.1 GB) down to <strong>986 MB (0.92 GB)</strong> while preserving higher precision on sensitive attention/FFN layers — fitting alongside <code>nomic-embed-text</code> (274 MB) inside 3 GB VRAM or a 4 GB Raspberry Pi.</li>
+      <li><b>Streaming &amp; Latency Tuning:</b> Setting <code>num_ctx=1024</code>, <code>num_predict=140</code>, <code>temperature=0.1</code>, <code>repeat_penalty=1.18</code>, and <code>keep_alive=60m</code> dropped first-token latency from <strong>3–12 s down to 0.23 s average</strong>.</li>
+    </ul>
+
+    <div class="quant">
+      <h3>Interactive Check: Model Memory Footprint by Quantization Precision</h3>
+      <div class="seg" role="group" aria-label="Choose precision">
+        <button type="button" id="p16" data-bits="16" aria-pressed="false">16-bit (FP16)</button>
+        <button type="button" id="p8" data-bits="8.5" aria-pressed="false">8-bit (Q8_0)</button>
+        <button type="button" id="p4" data-bits="4.85" aria-pressed="true">4-bit (Q4_K_M)</button>
+      </div>
+      <div class="bars" id="bars"></div>
+      <div class="legend"><span><i style="background: var(--green)"></i>Model size</span><span><i style="background: var(--gold)"></i>4 GB Raspberry Pi 4 RAM ceiling</span></div>
+      <p id="quant-note" style="color: var(--fg-2); font-size: 0.9rem;"></p>
+    </div>
+  </section>
+
+  <!-- UPDATED MODEL BENCHMARK + 50/50 LIVE TEST RESULTS -->
+  <section>
+    <span class="eyebrow">Verified Live Benchmarks</span>
+    <h2>Model Comparison &amp; Full 50-Case Bilingual QA Suite</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ollama Model (all Q4_K_M)</th><th>File Size</th><th>Latency (Measured)</th><th>Outcome on MSA Bilingual Tests</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Qwen 2.5 1.5B</strong><br><span class="mono" style="font-size:0.78rem;color:var(--fg-2);">qwen2.5:1.5b-instruct-q4_K_M</span></td>
+            <td class="num">986 MB</td>
+            <td class="num"><strong>0.23 s avg TTFT</strong><br>(0.14–0.39 s)</td>
+            <td><span class="pill ok">SELECTED DEFAULT</span> Passed 50/50 suite; accurate English &amp; Arabic; clean off-topic refusals; fits GPU + Pi RAM.</td>
+          </tr>
+          <tr>
+            <td><strong>Llama 3.2 1B</strong><br><span class="mono" style="font-size:0.78rem;color:var(--fg-2);">llama3.2:1b-instruct-q4_K_M</span></td>
+            <td class="num">807 MB</td>
+            <td class="num">2–6 s (pre-stream)</td>
+            <td><span class="pill warn">OVER-CAUTIOUS</span> Fast, but refused valid admission document questions even when given the exact chunk.</td>
+          </tr>
+          <tr>
+            <td><strong>Phi-3 Mini 3.8B</strong><br><span class="mono" style="font-size:0.78rem;color:var(--fg-2);">phi3:3.8b-mini-4k-instruct-q4_K_M</span></td>
+            <td class="num">2.40 GB</td>
+            <td class="num">20–32 s</td>
+            <td><span class="pill warn">TOO SLOW / POOR AR</span> Good English, but Arabic responses were garbled and far too slow for a live kiosk.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Benchmark Category (Saved in GitHub <code>tests/QA_BENCHMARK_RESULTS.md</code>)</th><th>Tests</th><th>Pass Rate</th><th>Measured Latency</th></tr></thead>
+        <tbody>
+          <tr><td>Room Locator (<code>C111</code>, <code>D116</code>, <code>B205</code>, <code>K108</code>, Gates 1–4, letter-only)</td><td class="num">7</td><td><span class="pill ok">7/7 PASS</span></td><td class="num">31–44 ms</td></tr>
+          <tr><td>Campus Facilities &amp; Food Court (Library, Bus Room, SSB, Gym, Opera, Mosque — EN &amp; AR)</td><td class="num">11</td><td><span class="pill ok">11/11 PASS</span></td><td class="num">20–30 ms</td></tr>
+          <tr><td>3-Step Faculties → Majors → Study Plans &amp; 2026/27 Tuition Categories A–D (EGP/USD/UK)</td><td class="num">14</td><td><span class="pill ok">14/14 PASS</span></td><td class="num">20–35 ms</td></tr>
+          <tr><td>Scholarships, Bylaws, ELPT, Transfer, Admissions &amp; Dual Degrees (Qwen 2.5 RAG)</td><td class="num">14</td><td><span class="pill ok">14/14 PASS</span></td><td class="num"><strong>225 ms avg TTFT</strong></td></tr>
+          <tr><td>Anti-Hallucination Safety Gate (World Cup, Recipes, Capitals — EN &amp; AR)</td><td class="num">4</td><td><span class="pill ok">4/4 PASS</span></td><td class="num">62–253 ms</td></tr>
+          <tr><td><strong>Piper Neural TTS Benchmark (20 Warm Calls: 10 EN + 10 AR)</strong></td><td class="num">20</td><td><span class="pill ok">20/20 PASS</span></td><td class="num"><strong>EN 1.09 s · AR 1.35 s</strong> (RTF 0.104)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- UPDATED HONEST LIMITS & NEXT STEPS -->
+  <section>
+    <span class="eyebrow">Current Status &amp; Next Hardware Milestone</span>
+    <h2>What Is Solved Now vs. Remaining Hardware Work</h2>
+    <ul class="limits">
+      <li><b>Sub-2s response target — SOLVED:</b> Structured answers take <code>0.04 s</code>, streamed Qwen 2.5 RAG first tokens average <code>0.23 s</code> (max <code>0.39 s</code>), and Piper Neural TTS averages <code>1.22 s</code>.</li>
+      <li><b>Natural Arabic speech &amp; Egyptian room STT — SOLVED:</b> Upgraded to Piper <code>ar_JO-kareem-medium</code> (no letter-by-letter reading) + Whisper <code>small</code> + Egyptian Arabic spoken room-code normalizer (<code>C111</code>, <code>D116</code>, <code>B205</code>).</li>
+      <li><b>1-click Siri &amp; Push-to-Talk UX — SOLVED:</b> Click Jarvis orb or hold <code>K</code> (EN) / <code>L</code> (Arabic) with live waveform bars, chimes, and <code>AbortController</code> zero-overlap playback.</li>
+      <li><b>Remaining Hardware Deployment:</b> Benchmark live end-to-end latency directly on physical Raspberry Pi 5 and ESP32-S3 MQTT satellite boards, and optionally add sentence-by-sentence TTS streaming for &lt;0.5 s perceived audio start on Pi CPU.</li>
+    </ul>
+  </section>
+
+  <p class="foot">MSA University · Edge AI Avatar Campus Assistant (Jarvis) · GitHub: <code>https://github.com/B0lll0/University-Agent</code> · Stack: Flask 3.1.3 · Ollama v0.40.21 (Qwen 2.5 1.5B Q4_K_M + nomic-embed-text) · Persistent ChromaDB 1.5.9 (241 pure MSA vectors) · faster-whisper 1.2.1 (base EN + small AR) · Piper Neural TTS 1.9.0 (en_US-lessac + ar_JO-kareem) · sounddevice 0.5.6.</p>
+</div>
+
+<script>
+(() => {
+  const models = [
+    { name: 'Llama 3.2 1B', params: 1.24 },
+    { name: 'Qwen 2.5 1.5B', params: 1.54 },
+    { name: 'Phi-3 Mini 3.8B', params: 3.82 },
+  ];
+  const maxGB = 8;
+  const ramGB = 4;
+  const bars = document.getElementById('bars');
+  const note = document.getElementById('quant-note');
+  bars.innerHTML = models.map((m, i) => `
+    <div class="bar-row">
+      <span class="bar-name">${m.name}</span>
+      <div class="bar-track"><div class="bar-fill" id="fill-${i}"></div><span class="ram-mark" style="left:${(ramGB / maxGB) * 100}%"></span></div>
+      <span class="bar-val" id="val-${i}"></span>
+    </div>`).join('');
+  function render(bits) {
+    models.forEach((m, i) => {
+      const gb = (m.params * 1e9 * bits) / 8 / 1e9;
+      document.getElementById('fill-' + i).style.transform = `scaleX(${Math.min(1, gb / maxGB)})`;
+      document.getElementById('val-' + i).textContent = gb.toFixed(2) + ' GB';
+    });
+    const phi = (3.82 * bits) / 8;
+    note.textContent = bits >= 16
+      ? `At 16-bit FP16, Phi-3 Mini requires ${phi.toFixed(1)} GB — exceeding a 4 GB Raspberry Pi.`
+      : bits > 5
+        ? `At 8-bit, model sizes halve, while Qwen 2.5 1.5B drops to ~1.6 GB.`
+        : `At 4-bit Q4_K_M, real Ollama downloads are 0.81 GB (Llama 3.2 1B), 0.99 GB (Qwen 2.5 1.5B — selected default), and 2.40 GB (Phi-3 Mini).`;
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.bits) === bits)));
+  }
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => render(Number(b.dataset.bits))));
+  render(4.85);
+})();
+</script>
+</body>
+</html>

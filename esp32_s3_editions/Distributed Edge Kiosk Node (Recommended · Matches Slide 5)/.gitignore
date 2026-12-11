@@ -1,0 +1,19 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Local binary ChromaDB vector store & Piper ONNX voice models
+data/chroma_db/
+data/piper_voices/
+data/whisper_models/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
