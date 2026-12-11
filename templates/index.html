@@ -10,9 +10,8 @@
   <meta property="og:type" content="website">
   <meta property="og:image" content="/static/og-image.svg">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/css/campus-map.css?v={{ asset_v }}">
   <link rel="stylesheet" href="/static/css/design-system.css?v={{ asset_v }}">
 </head>
 <body data-kiosk-standalone="true">
@@ -132,8 +131,9 @@
           <div class="field field-full">
             <label for="ollama-model" class="caption-3 text-muted" data-i18n="labelLlmModel">Offline AI brain (Ollama + ChromaDB)</label>
             <select id="ollama-model" class="input-control caption-2 font-mono">
-              <option value="phi3:3.8b-mini-4k-instruct-q4_K_M" selected>Ollama · phi3:3.8b mini Q4_K_M</option>
+              <option value="phi3:3.8b-mini-4k-instruct-q4_K_M">Ollama · phi3:3.8b mini Q4_K_M</option>
               <option value="llama3.2:1b-instruct-q4_K_M">Ollama · llama3.2:1b Q4_K_M (fast)</option>
+              <option value="qwen2.5:1.5b-instruct-q4_K_M" selected>Ollama · qwen2.5:1.5b Q4_K_M (default, best Arabic)</option>
               <option value="rag_only">ChromaDB RAG only (instant)</option>
             </select>
           </div>
@@ -148,8 +148,8 @@
           <div class="field">
             <label for="tts-engine" class="caption-3 text-muted" data-i18n="labelTtsEngine">Speech output</label>
             <select id="tts-engine" class="input-control caption-2">
-              <option value="browser" data-i18n="optTtsBrowser">Browser voices (fast)</option>
-              <option value="server" data-i18n="optTtsServer">Local server WAV</option>
+              <option value="server" data-i18n="optTtsServer" selected>Offline Piper voice (local)</option>
+              <option value="browser" data-i18n="optTtsBrowser">Browser voices</option>
             </select>
           </div>
           <div class="field">
@@ -212,10 +212,11 @@
 
           <div class="quick-prompts" id="quick-prompts">
             <button type="button" class="quick-prompt-btn caption-2" data-prompt="What are the faculties MSA University has?">MSA faculties</button>
-            <button type="button" class="quick-prompt-btn caption-2" data-prompt="Where is room C111?">Where is room C111?</button>
+            <button type="button" class="quick-prompt-btn caption-2" data-prompt="How much is the university bus?">Bus fees</button>
             <button type="button" class="quick-prompt-btn caption-2" data-prompt="What is the architectural design and campus layout of MSA University in 6th of October?">Campus architecture</button>
             <button type="button" class="quick-prompt-btn caption-2" data-prompt="What is the attendance rule and GPA probation policy at MSA University?">Attendance and GPA rules</button>
-            <button type="button" class="quick-prompt-btn caption-2" data-prompt="فين قاعة B205؟">فين قاعة B205؟</button>
+            <button type="button" class="quick-prompt-btn caption-2" data-prompt="What papers do I need to apply to MSA?">Papers to apply</button>
+            <button type="button" class="quick-prompt-btn caption-2" data-prompt="Where do I submit my admission papers?">Where to submit papers</button>
           </div>
         </div>
 

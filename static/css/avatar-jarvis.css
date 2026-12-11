@@ -1,0 +1,418 @@
+/* "Jarvis" - the campus guide avatar for the Edge AI kiosk.
+   Follows the ai-design-skills visual rules: flat backgrounds (no gradients), one motion curve
+   (--ease-base = cubic-bezier(0.22,1,0.36,1)), only transform + opacity are animated,
+   and prefers-reduced-motion turns movement into simple fades.
+   JS drives two custom properties on #avatar-stage:
+     --level  0..1  live loudness (microphone while listening, Piper voice while speaking)
+     --look-x / --look-y  -1..1  where the student touched or pointed (eyes follow it) */
+
+/* MSA University brand colours, taken from msa.edu.eg's own theme variables:
+   primary green #549648, secondary dark blue #042B49, accent gold #FFB606. */
+.edge-kiosk-body {
+  --msa-green: #549648;
+  --msa-green-hover: #4A8640;
+  --msa-blue: #042B49;
+  --msa-gold: #FFB606;
+
+  --bg-page: #021B2E;
+  --bg-elevated: #042B49;
+  --bg-card: #08355A;
+  --bg-nested: #0C4068;
+  --bg-active: #124C78;
+  --border-subtle: #0E3E63;
+  --border-strong: #1A5584;
+  --text-primary: #FFFFFF;
+  --text-secondary: #C9D6E2;
+  --text-muted: #8FA6BC;
+  --btn-primary-bg: var(--msa-green);
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-hover: var(--msa-green-hover);
+  --status-ok: var(--msa-green);
+  --btn-secondary-bg: #0C4068;
+  --btn-secondary-text: #FFFFFF;
+  --btn-secondary-hover: #124C78;
+  --nav-bg: rgba(4, 43, 73, 0.86);
+
+  --jarvis-gold: var(--msa-gold);
+  --jarvis-green: var(--msa-green);
+  --jarvis-eye: #8ACB7C;
+  --jarvis-shell: #F4F1EA;
+  --jarvis-shell-shade: #D5DDE5;
+  --jarvis-visor: #021B2E;
+  --jarvis-cap: #021B2E;
+  --jarvis-stage: var(--msa-blue);
+  background-color: var(--bg-page);
+}
+
+html[data-theme="light"] .edge-kiosk-body {
+  --bg-page: #FFFFFF;
+  --bg-elevated: #F3F6F9;
+  --bg-card: #EAF0F5;
+  --bg-nested: #E0E8EF;
+  --bg-active: #D3DEE8;
+  --border-subtle: #D0DBE5;
+  --border-strong: #B8C8D6;
+  --text-primary: #042B49;
+  --text-secondary: #2E4A63;
+  --text-muted: #5A7287;
+  --btn-secondary-bg: #E0E8EF;
+  --btn-secondary-text: #042B49;
+  --btn-secondary-hover: #D3DEE8;
+  --nav-bg: rgba(255, 255, 255, 0.86);
+
+  --jarvis-eye: #549648;
+  --jarvis-shell: #FFFFFF;
+  --jarvis-shell-shade: #C9D6E2;
+  --jarvis-visor: #042B49;
+  --jarvis-cap: #042B49;
+  --jarvis-stage: #EAF0F5;
+  background-color: var(--bg-page);
+}
+
+/* ---------- Stage ---------- */
+.edge-kiosk-body .edge-avatar-top.jarvis-stage {
+  background-color: var(--jarvis-stage);
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  --level: 0;
+  --look-x: 0;
+  --look-y: 0;
+}
+
+.jarvis-wrap {
+  position: relative;
+  width: 192px;
+  height: 192px;
+  display: grid;
+  place-items: center;
+}
+
+.jarvis-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--jarvis-gold);
+}
+
+.jarvis-svg * {
+  transform-box: fill-box;
+}
+
+/* ---------- Idle life: float, blink, glance, tassel sway ---------- */
+.jarvis-body {
+  transform-origin: center;
+  animation: jarvis-float 4.8s var(--ease-base) infinite alternate;
+}
+
+.jarvis-shadow {
+  transform-origin: center;
+  opacity: 0.35;
+  animation: jarvis-shadow 4.8s var(--ease-base) infinite alternate;
+}
+
+.jarvis-eye-blink {
+  transform-origin: center;
+  animation: jarvis-blink 5.2s var(--ease-base) infinite;
+}
+
+.jarvis-eye-blink.is-right {
+  animation-delay: 0.04s;
+}
+
+.jarvis-eyes-look {
+  transform: translate(calc(var(--look-x) * 5px), calc(var(--look-y) * 4px));
+  transition: transform 500ms var(--ease-base);
+}
+
+.jarvis-pupils {
+  animation: jarvis-glance 9s var(--ease-base) infinite;
+}
+
+.jarvis-tassel {
+  transform-origin: 0% 0%;
+  animation: jarvis-sway 3.6s var(--ease-base) infinite alternate;
+}
+
+.jarvis-cap {
+  transform-origin: 50% 100%;
+  transition: transform 500ms var(--ease-base);
+}
+
+.jarvis-mouth {
+  transform-origin: center;
+  transition: transform 300ms var(--ease-base);
+}
+
+.jarvis-smile {
+  transition: opacity 300ms var(--ease-base);
+}
+
+.jarvis-cheek {
+  opacity: 0.18;
+  transition: opacity 300ms var(--ease-base);
+}
+
+.jarvis-ear {
+  transform-origin: center;
+  transition: transform 300ms var(--ease-base), opacity 300ms var(--ease-base);
+  opacity: 0.85;
+}
+
+.jarvis-ring {
+  transform-origin: center;
+  opacity: 0;
+  transition: opacity 300ms var(--ease-base), transform 300ms var(--ease-base);
+}
+
+.jarvis-orbit {
+  transform-origin: center;
+  opacity: 0;
+  transition: opacity 300ms var(--ease-base);
+}
+
+/* ---------- Listening: ears + rings react to the live microphone level ---------- */
+.jarvis-stage[data-avatar-state="listening"] .jarvis-ring {
+  opacity: calc(0.25 + var(--level) * 0.75);
+  transform: scale(calc(1 + var(--level) * 0.22));
+}
+
+.jarvis-stage[data-avatar-state="listening"] .jarvis-ring-2 {
+  opacity: calc(0.12 + var(--level) * 0.5);
+  transform: scale(calc(1.08 + var(--level) * 0.38));
+}
+
+.jarvis-stage[data-avatar-state="listening"] .jarvis-ear {
+  opacity: 1;
+  transform: scale(calc(1.05 + var(--level) * 0.35));
+}
+
+.jarvis-stage[data-avatar-state="listening"] .jarvis-body {
+  animation: jarvis-tilt 1.6s var(--ease-base) infinite alternate;
+}
+
+.jarvis-stage[data-avatar-state="listening"] .jarvis-eye-blink {
+  animation: none;
+  transform: scale(1.12);
+}
+
+/* ---------- Thinking: eyes look up, dots orbit, cap tilts ---------- */
+.jarvis-stage[data-avatar-state="thinking"] .jarvis-orbit {
+  opacity: 1;
+  animation: jarvis-spin 1.4s var(--ease-base) infinite;
+}
+
+.jarvis-stage[data-avatar-state="thinking"] .jarvis-eyes-look {
+  transform: translate(4px, -6px);
+}
+
+.jarvis-stage[data-avatar-state="thinking"] .jarvis-pupils {
+  animation: none;
+}
+
+.jarvis-stage[data-avatar-state="thinking"] .jarvis-cap {
+  transform: rotate(-8deg) translateY(-2px);
+}
+
+.jarvis-stage[data-avatar-state="thinking"] .jarvis-mouth {
+  transform: scale(0.55, 0.6);
+}
+
+.jarvis-stage[data-avatar-state="thinking"] .jarvis-smile {
+  opacity: 0;
+}
+
+/* ---------- Speaking: mouth lip-syncs to the real Piper audio amplitude ---------- */
+.jarvis-stage[data-avatar-state="speaking"] .jarvis-smile {
+  opacity: 0;
+}
+
+.jarvis-stage[data-avatar-state="speaking"] .jarvis-mouth {
+  transition: transform 80ms var(--ease-base);
+  transform: scale(calc(0.9 + var(--level) * 0.25), calc(0.35 + var(--level) * 1.9));
+}
+
+.jarvis-stage[data-avatar-state="speaking"] .jarvis-cheek {
+  opacity: 0.55;
+}
+
+.jarvis-stage[data-avatar-state="speaking"] .jarvis-ring {
+  opacity: calc(var(--level) * 0.5);
+  transform: scale(calc(1 + var(--level) * 0.12));
+}
+
+.jarvis-stage:not([data-avatar-state="speaking"]) .jarvis-mouth-open {
+  opacity: 0;
+}
+
+.jarvis-stage[data-avatar-state="speaking"] .jarvis-mouth-open {
+  opacity: 1;
+}
+
+/* ---------- State pill colours ---------- */
+.jarvis-stage[data-avatar-state="listening"] #avatar-state-dot { background-color: var(--jarvis-green); }
+.jarvis-stage[data-avatar-state="thinking"] #avatar-state-dot { background-color: var(--jarvis-gold); }
+.jarvis-stage[data-avatar-state="speaking"] #avatar-state-dot { background-color: var(--jarvis-gold); }
+
+.jarvis-name {
+  color: var(--jarvis-gold);
+}
+
+/* ---------- Keyframes (transform + opacity only) ---------- */
+@keyframes jarvis-float {
+  from { transform: translateY(0); }
+  to { transform: translateY(-8px); }
+}
+
+@keyframes jarvis-shadow {
+  from { transform: scale(1); opacity: 0.35; }
+  to { transform: scale(0.82); opacity: 0.2; }
+}
+
+@keyframes jarvis-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes jarvis-glance {
+  0%, 30% { transform: translate(0, 0); }
+  36%, 52% { transform: translate(-3px, 1px); }
+  58%, 74% { transform: translate(3px, -1px); }
+  80%, 100% { transform: translate(0, 0); }
+}
+
+@keyframes jarvis-sway {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(9deg); }
+}
+
+@keyframes jarvis-tilt {
+  from { transform: rotate(-3deg) translateY(-2px); }
+  to { transform: rotate(3deg) translateY(-4px); }
+}
+
+@keyframes jarvis-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (min-width: 900px) {
+  .jarvis-wrap { width: 224px; height: 224px; }
+}
+
+@media (max-height: 640px) {
+  .jarvis-wrap { width: 150px; height: 150px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jarvis-body, .jarvis-shadow, .jarvis-eye-blink, .jarvis-pupils, .jarvis-tassel,
+  .jarvis-stage[data-avatar-state] .jarvis-orbit, .jarvis-stage[data-avatar-state] .jarvis-body {
+    animation: none !important;
+  }
+  .jarvis-ring, .jarvis-ear, .jarvis-mouth, .jarvis-eyes-look, .jarvis-cap {
+    transform: none !important;
+  }
+}
+
+/* Wake-word toggle: green when Jarvis is listening for its name */
+#wake-toggle[aria-pressed="true"] {
+  background-color: var(--msa-green);
+  color: #FFFFFF;
+}
+
+/* ---------- Layout: Jarvis compact in the top-left, chat fills the screen ---------- */
+/* Nav moves to the top-right so it shares the first row with Jarvis. */
+.edge-kiosk-body .edge-nav-wrapper {
+  justify-content: flex-end;
+  top: 16px;
+  inset-inline: 16px;
+}
+
+.edge-kiosk-body .edge-kiosk-main {
+  padding: 16px;
+  gap: 16px;
+}
+
+/* Jarvis card: avatar + status side by side, hugging the top-left corner */
+.edge-kiosk-body .edge-avatar-top.jarvis-stage {
+  align-self: flex-start;
+  width: auto;
+  max-width: calc(100% - 32px);
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 8px 24px 8px 8px;
+  border-radius: 24px;
+}
+
+.edge-kiosk-body .jarvis-stage .edge-avatar-center {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 16px;
+  text-align: start;
+}
+
+.edge-kiosk-body .jarvis-stage .jarvis-wrap {
+  width: 112px;
+  height: 112px;
+}
+
+.edge-kiosk-body .jarvis-stage .edge-avatar-meta {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.edge-kiosk-body .jarvis-stage .edge-status-row {
+  justify-content: flex-start;
+}
+
+.edge-kiosk-body .jarvis-stage .edge-transcript-line {
+  max-width: 360px;
+}
+
+/* Chat takes every remaining pixel */
+.edge-kiosk-body .edge-chat-window {
+  flex: 1 1 auto;
+}
+
+.edge-kiosk-body .edge-quick-prompts {
+  justify-content: flex-start;
+}
+
+/* Medium screens: icon-only nav buttons so they never collide with the Jarvis card */
+@media (max-width: 1360px) {
+  .edge-kiosk-body .nav-brand,
+  .edge-kiosk-body #avatar-mute-label,
+  .edge-kiosk-body #theme-toggle-label {
+    display: none;
+  }
+  .edge-kiosk-body .jarvis-stage .edge-transcript-line {
+    max-width: 260px;
+  }
+}
+
+/* 7-inch Pi screen (800 x 480) and phones */
+@media (max-width: 860px) {
+  .edge-kiosk-body .jarvis-stage .jarvis-wrap {
+    width: 84px;
+    height: 84px;
+  }
+  .edge-kiosk-body #wake-toggle-label {
+    display: none;
+  }
+  .edge-kiosk-body .jarvis-stage .edge-transcript-line {
+    max-width: 200px;
+  }
+  .edge-kiosk-body .edge-waveform-compact {
+    display: none;
+  }
+}
+
+@media (max-height: 560px) {
+  .edge-kiosk-body .jarvis-stage .jarvis-wrap {
+    width: 72px;
+    height: 72px;
+  }
+  .edge-kiosk-body .edge-kiosk-main {
+    padding: 8px;
+    gap: 8px;
+  }
+}

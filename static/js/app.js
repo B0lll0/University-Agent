@@ -171,6 +171,17 @@
       const key = node.getAttribute('data-i18n-html');
       if (t[key]) node.innerHTML = t[key];
     });
+    // Quick question chips: label and the question they send follow the UI language.
+    const chipsAr = window.CAMPUS_CHIPS_AR || {};
+    document.querySelectorAll('.quick-prompt-btn').forEach((btn) => {
+      if (!btn.dataset.promptEn) {
+        btn.dataset.promptEn = btn.getAttribute('data-prompt') || '';
+        btn.dataset.labelEn = btn.textContent.trim();
+      }
+      const ar = state.lang === 'ar' ? chipsAr[btn.dataset.promptEn] : null;
+      btn.textContent = ar ? ar[0] : btn.dataset.labelEn;
+      btn.setAttribute('data-prompt', ar && ar[1] ? ar[1] : btn.dataset.promptEn);
+    });
 
     if (els.langToggleLabel) els.langToggleLabel.textContent = t.langSwitchLabel;
     if (els.avatarChatInput) els.avatarChatInput.placeholder = t.placeholderAvatarChat;
@@ -183,6 +194,7 @@
     applyTheme(state.theme);
     applyMuteState(state.muted);
     setAvatarState(state.avatarState);
+    try { updateWakeLabel(); } catch (_e) { /* wake-word module not set up yet on first load */ }
     if (els.taglineReveal) renderTaglineWords();
     if (els.faqContainer) renderFaqList();
     if (!isStandaloneKiosk) {
@@ -224,9 +236,71 @@
     const t = dict();
     els.avatarChatFeed.innerHTML = '';
     appendChatBubble('avatar', t.avatarWelcomeMsg);
+    // Tag the new welcome bubble so applyLanguage() translates it like the one in the HTML.
+    const row = els.avatarChatFeed.lastElementChild;
+    const sender = row && row.querySelector('.chat-bubble > .caption-3');
+    const body = row && row.querySelector('.chat-bubble > p.body-5');
+    if (sender) sender.setAttribute('data-i18n', 'avatarSenderName');
+    if (body) body.setAttribute('data-i18n', 'avatarWelcomeMsg');
+  }
+
+  /* Jarvis avatar: live loudness (0..1) drives listening rings and speaking lip-sync via CSS --level. */
+  function setVoiceLevel(level) {
+    if (!els.avatarStage) return;
+    const v = Math.max(0, Math.min(1, level || 0));
+    els.avatarStage.style.setProperty('--level', v.toFixed(3));
+  }
+
+  /* Lip-sync: measure the real loudness of the Piper voice while it plays. */
+  function lipSyncAudio(audio) {
+    try {
+      state.lipCtx = state.lipCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = state.lipCtx;
+      if (ctx.state === 'suspended') ctx.resume();
+      const src = ctx.createMediaElementSource(audio);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+      const buf = new Float32Array(analyser.fftSize);
+      let smooth = 0;
+      const tick = () => {
+        if (audio.paused || audio.ended) { setVoiceLevel(0); return; }
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        smooth = smooth * 0.55 + Math.min(1, rms * 5) * 0.45;
+        setVoiceLevel(smooth);
+        requestAnimationFrame(tick);
+      };
+      audio.addEventListener('play', () => requestAnimationFrame(tick));
+    } catch (_e) { /* lip-sync is decorative; never block speech */ }
+  }
+
+  /* Eyes follow the student's finger / pointer on the touchscreen. */
+  if (els.avatarStage && els.avatarStage.classList.contains('jarvis-stage')) {
+    let lookTimer = null;
+    const look = (x, y) => {
+      const r = els.avatarStage.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const lx = Math.max(-1, Math.min(1, (x - cx) / (window.innerWidth / 2)));
+      const ly = Math.max(-1, Math.min(1, (y - cy) / (window.innerHeight / 2)));
+      els.avatarStage.style.setProperty('--look-x', lx.toFixed(2));
+      els.avatarStage.style.setProperty('--look-y', ly.toFixed(2));
+      clearTimeout(lookTimer);
+      lookTimer = setTimeout(() => {
+        els.avatarStage.style.setProperty('--look-x', '0');
+        els.avatarStage.style.setProperty('--look-y', '0');
+      }, 2500);
+    };
+    window.addEventListener('pointermove', (e) => look(e.clientX, e.clientY), { passive: true });
+    window.addEventListener('pointerdown', (e) => look(e.clientX, e.clientY), { passive: true });
   }
 
   function setAvatarState(nextState) {
+    if (nextState === 'idle' || nextState === 'thinking') setVoiceLevel(0);
     state.avatarState = nextState;
     if (els.avatarStage) els.avatarStage.setAttribute('data-avatar-state', nextState);
     if (els.chatMiniAvatar) els.chatMiniAvatar.setAttribute('data-avatar-state', nextState);
@@ -247,6 +321,7 @@
 
   /* ---------- Dual-Layer Text-to-Speech (Browser Voices + Offline Flask WAV) ---------- */
   function stopSpeaking() {
+    state.speechSession = (state.speechSession || 0) + 1; // cancels queued Piper pieces
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -268,51 +343,189 @@
     return preferred || voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix)) || null;
   }
 
-  async function playServerTtsWav(text, isArabic, rate) {
-    setAvatarState('speaking');
-    try {
-      const res = await fetch('/api/tts', {
+  /* Split an answer into speakable pieces. The first piece is only a few words, so
+     Piper returns it in a fraction of a second; later pieces are made while earlier
+     ones play, so the student hears no gaps. */
+  function splitForSpeech(text, isArabic, shortOpener = true) {
+    const clean = String(text || '')
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/[•*#_`]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return [];
+    // A dot followed by a letter or digit is not a sentence end: keeps "1.5" and "info@msa.edu.eg" whole.
+    const sentences = clean.match(/(?:[^.!?؟\n]|\.(?=\S))+[.!?؟]*/g) || [clean];
+    const pieces = [];
+    sentences.forEach((s) => {
+      let rest = s.trim();
+      while (rest.length > 140) {
+        const probe = rest.replace(/(\d),(?=\d)/g, '$1\u0000'); // never cut "274,680" at its comma
+        const cut = Math.max(probe.lastIndexOf('،', 140), probe.lastIndexOf(',', 140), probe.lastIndexOf(':', 140), probe.lastIndexOf(' ', 140));
+        const at = cut > 40 ? cut + 1 : 140;
+        pieces.push(rest.slice(0, at).trim());
+        rest = rest.slice(at).trim();
+      }
+      if (rest) pieces.push(rest);
+    });
+    // Short opener: first clause, at most ~5 Arabic / ~8 English words.
+    const maxWords = isArabic ? 5 : 8;
+    const first = pieces[0];
+    const words = first.split(' ');
+    if (shortOpener && words.length > maxWords + 2) {
+      let cutAt = maxWords;
+      for (let i = 2; i <= maxWords; i += 1) {
+        if (/[,،:;]$/.test(words[i - 1])) { cutAt = i; break; }
+      }
+      pieces.splice(0, 1, words.slice(0, cutAt).join(' '), words.slice(cutAt).join(' '));
+    }
+    return pieces.filter((p) => /[\p{L}\p{N}]/u.test(p));
+  }
+
+  /* A queue of Piper pieces: text can be added while earlier pieces are already playing
+     (used for streamed LLM answers). Pieces are synthesized one after another and played
+     in order; stopSpeaking() cancels everything still queued. */
+  function createSpeechQueue(isArabic, rate) {
+    const session = (state.speechSession = (state.speechSession || 0) + 1);
+    const lang = isArabic ? 'ar' : 'en';
+    const blobs = [];
+    let fetchChain = Promise.resolve(null);
+    let idx = 0;
+    let playing = false;
+    let closed = false;
+    let spokeAny = false;
+    let finished = false;
+    let resolveDone;
+    const done = new Promise((r) => { resolveDone = r; });
+    const alive = () => state.speechSession === session;
+
+    const fetchPiece = (piece) => {
+      if (!alive()) return Promise.resolve(null);
+      return fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, lang: isArabic ? 'ar' : 'en', rate }),
+        body: JSON.stringify({ text: piece, lang, rate }),
+      }).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    };
+    const playOne = (blob) =>
+      new Promise((resolve) => {
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        state.activeAudio = audio;
+        lipSyncAudio(audio);
+        const end = () => { URL.revokeObjectURL(url); resolve(); };
+        audio.onended = end;
+        audio.onerror = end;
+        audio.onpause = () => { if (!audio.ended) end(); };
+        audio.play().catch(end);
       });
-      if (!res.ok) {
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (alive()) {
+        state.activeAudio = null;
         setAvatarState('idle');
-        return false;
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      state.activeAudio = audio;
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        state.activeAudio = null;
-        setAvatarState('idle');
-      };
-      audio.onerror = () => {
-        URL.revokeObjectURL(url);
-        state.activeAudio = null;
-        setAvatarState('idle');
-      };
-      await audio.play();
-      return true;
-    } catch (_err) {
-      setAvatarState('idle');
-      return false;
+      resolveDone(spokeAny);
+    };
+    const pump = async () => {
+      if (playing) return;
+      playing = true;
+      while (idx < blobs.length) {
+        const blob = await blobs[idx];
+        idx += 1;
+        if (!alive()) { finish(); return; }
+        if (blob) {
+          if (!spokeAny) setAvatarState('speaking');
+          spokeAny = true;
+          await playOne(blob);
+          if (!alive()) { finish(); return; }
+        }
+      }
+      playing = false;
+      if (closed) finish();
+    };
+    return {
+      add(text) {
+        if (!alive()) return;
+        splitForSpeech(text, isArabic, blobs.length === 0).forEach((p) => {
+          const next = fetchChain.then(() => fetchPiece(p));
+          blobs.push(next);
+          fetchChain = next;
+        });
+        pump();
+      },
+      close() {
+        closed = true;
+        if (!playing) finish();
+      },
+      done,
+    };
+  }
+
+  function isArabicText(text) {
+    const s = String(text || '');
+    const ar = (s.match(/[\u0600-\u06FF]/g) || []).length;
+    if (!ar) return false;
+    const en = (s.match(/[A-Za-z]/g) || []).length;
+    return ar >= en || en < 4;
+  }
+
+  /* Keep spoken kiosk replies brief (~5-10 s): full tables & long bullet lists stay on screen,
+     while Jarvis speaks a concise summary instead of reading 10+ rows aloud. Short answers play in full. */
+  function summarizeForSpeech(text, isArabic) {
+    let raw = String(text || '').trim();
+    if (!raw) return '';
+    // Strip parenthetical Arabic glosses like "(قدرة)" when speaking English so English TTS never chokes on Arabic script.
+    if (!isArabic) {
+      raw = raw.replace(/\s*\([^)]*[\u0600-\u06FF][^)]*\)/g, '').replace(/[\u0600-\u06FF]+/g, '').replace(/\s{2,}/g, ' ').trim();
     }
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const bulletLines = lines.filter((l) => /^[•\-*]/.test(l) || l.includes('|'));
+    if (bulletLines.length >= 4 && raw.length > 260) {
+      const firstLine = lines.find((l) => !/^[•\-*]/.test(l) && !l.includes('|')) || lines[0];
+      const tailLine = lines.length > 2 && !/^[•\-*]/.test(lines[lines.length - 1]) && !lines[lines.length - 1].includes('|')
+        ? lines[lines.length - 1]
+        : '';
+      const intro = firstLine.replace(/[:：]\s*$/, '').trim();
+      const tail = tailLine && tailLine !== firstLine && tailLine.length <= 130 ? ` ${tailLine}` : '';
+      const suffix = isArabic ? 'التفاصيل الكاملة معروضة أمامك على الشاشة.' : 'The full details are shown on the screen.';
+      return `${intro}. ${suffix}${tail}`.trim();
+    }
+    if (raw.length <= 340) return raw;
+    const flat = raw.replace(/\s+/g, ' ').trim();
+    const sents = flat.match(/(?:[^.!?؟]|\.(?=\S))+[.!?؟]*/g) || [flat];
+    let out = '';
+    for (let i = 0; i < sents.length && i < 2; i += 1) {
+      const candidate = (out ? `${out} ` : '') + sents[i].trim();
+      if (out && candidate.length > 260) break;
+      out = candidate;
+    }
+    if (!out) out = flat.slice(0, 220).trim();
+    if (out.length < flat.length - 40) {
+      out += isArabic ? ' وباقي التفاصيل معروضة على الشاشة.' : ' Full details are shown on the screen.';
+    }
+    return out;
+  }
+
+  async function playServerTtsWav(text, isArabic, rate) {
+    if (!splitForSpeech(text, isArabic).length) return false;
+    const q = createSpeechQueue(isArabic, rate);
+    q.add(text);
+    q.close();
+    return q.done;
   }
 
   async function speakText(text, force = false) {
     if (!text) return;
     if (state.muted && !force) return;
     stopSpeaking();
-    const isArabic = /[\u0600-\u06FF]/.test(text);
+    const isArabic = isArabicText(text);
     const rate = els.ttsRate ? Number(els.ttsRate.value) || 1.0 : 1.0;
-    const engine = els.ttsEngine ? els.ttsEngine.value : 'browser';
+    const engine = els.ttsEngine ? els.ttsEngine.value : 'server'; // kiosk default: offline Piper
 
     if (engine === 'server') {
       const ok = await playServerTtsWav(text, isArabic, rate);
-      if (ok) return;
+      if (ok || isArabic) return; // Never fall back to robotic browser Arabic voices
     }
 
     if ('speechSynthesis' in window) {
@@ -332,8 +545,101 @@
     }
   }
 
+  /* ---------- Offline main-building map (from the MSA wall map) ---------- */
+  const CAMPUS_GEO = {
+    wings: {
+      C: { a: [110, 50], b: [180, 120], mid: [145, 85], color: '#5BC0DE', side: 'science', label: [158, 62] },
+      D: { a: [75, 85], b: [145, 155], mid: [110, 120], color: '#D64541', side: 'science', label: [62, 74] },
+      E: { a: [40, 120], b: [110, 190], mid: [75, 155], color: '#4CAF50', side: 'science', label: [60, 192] },
+      A: { a: [290, 50], b: [360, 120], mid: [325, 85], color: '#E8912D', side: 'arts', label: [342, 62] },
+      B: { a: [220, 120], b: [290, 190], mid: [255, 155], color: '#2F5DA8', side: 'arts', label: [234, 192] },
+    },
+    entrances: { I: [370, 120], II: [290, 200], III: [151, 161], IV: [30, 120] },
+    entranceSide: { I: 'arts', II: 'arts', III: 'science', IV: 'science' },
+    hubs: { science: [110, 120], arts: [290, 120] },
+    tops: { science: [145, 85], arts: [255, 85] },
+    hall: [200, 46],
+    // SSB (Student Services Building, Building 2): a separate building in front of the Roman theatre,
+    // just beyond the round central hall where the two halves meet (Google Maps satellite view).
+    ssb: { box: [178, 2, 44, 18], door: [200, 20] },
+  };
+
+  function campusRoute(kiosk, wing) {
+    const g = CAMPUS_GEO;
+    const start = g.entrances[kiosk] || g.entrances.III;
+    const fromSide = g.entranceSide[kiosk] || 'science';
+    if (wing === 'SSB') return [start, g.hubs[fromSide], g.tops[fromSide], g.hall, g.ssb.door];
+    const target = g.wings[wing];
+    if (!target) return [];
+    if (target.side === fromSide) return [start, g.hubs[fromSide], target.mid];
+    return [start, g.hubs[fromSide], g.tops[fromSide], g.hall, g.tops[target.side], g.hubs[target.side], target.mid];
+  }
+
+  function renderCampusMap(map) {
+    if (!map || !Array.isArray(map.highlight)) return '';
+    const g = CAMPUS_GEO;
+    const isAr = state.lang === 'ar';
+    const lit = new Set(map.highlight);
+    const frame = [
+      [[40, 120], [110, 50]], [[110, 190], [180, 120]],
+      [[220, 120], [290, 50]], [[290, 190], [360, 120]],
+      [[145, 85], [184, 52]], [[255, 85], [216, 52]],
+    ]
+      .map(([p, q]) => `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" class="cm-corridor"/>`)
+      .join('');
+    const wings = Object.entries(g.wings)
+      .map(([k, w]) => {
+        const on = lit.has(k);
+        return `<g class="cm-wing ${on ? 'is-lit' : 'is-dim'}">
+          <line x1="${w.a[0]}" y1="${w.a[1]}" x2="${w.b[0]}" y2="${w.b[1]}" stroke="${w.color}" stroke-width="${on ? 17 : 13}" stroke-linecap="round"/>
+          <text x="${w.label[0]}" y="${w.label[1]}" class="cm-wing-label" fill="${w.color}">${k}</text>
+        </g>`;
+      })
+      .join('');
+    const ssbOn = map.route_to === 'SSB' || lit.has('SSB');
+    const [sx, sy, sw, sh] = g.ssb.box;
+    const ssbSvg = `<g class="cm-ssb ${ssbOn ? 'is-lit' : 'is-dim'}">
+        <rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="4" class="cm-ssb-box"/>
+        <text x="${sx + sw / 2}" y="${sy + 13}" class="cm-ssb-label">SSB</text>
+      </g>`;
+    const entrances = Object.entries(g.entrances)
+      .map(([k, p]) => `<text x="${p[0]}" y="${p[1] + 4}" class="cm-entrance">${k}</text>`)
+      .join('');
+    const route = map.route_to ? campusRoute(map.kiosk, map.route_to) : [];
+    const routeSvg = route.length
+      ? `<polyline points="${route.map((p) => p.join(',')).join(' ')}" class="cm-route"/>
+         <circle cx="${route[route.length - 1][0]}" cy="${route[route.length - 1][1]}" r="6" class="cm-target"/>`
+      : '';
+    const sciLabel = isAr ? 'العلوم والتكنولوجيا' : 'Science & Technology';
+    const artsLabel = isAr ? 'الآداب والعلوم الإنسانية' : 'Arts & Humanities';
+    const detail = map.floor != null
+      ? (isAr
+          ? `الدور ${map.floor} · غرفة ${map.room}`
+          : `Floor ${map.floor} · Room ${map.room}`)
+      : '';
+    const qrCaption = isAr ? 'امسح الكود لفتح خرائط جوجل على موبايلك' : 'Scan to open Google Maps on your phone';
+    const svg = `
+      <svg class="cm-svg" viewBox="0 0 400 232" role="img" aria-label="${escapeHtml(isAr ? 'خريطة المبنى الرئيسي' : 'MSA main building map')}">
+        <circle cx="${g.hall[0]}" cy="${g.hall[1]}" r="16" class="cm-hall"/>
+        ${frame}
+        ${ssbSvg}
+        ${wings}
+        ${routeSvg}
+        ${entrances}
+        <text x="110" y="226" class="cm-side">${escapeHtml(sciLabel)}</text>
+        <text x="290" y="226" class="cm-side">${escapeHtml(artsLabel)}</text>
+      </svg>`;
+    const qr = map.qr
+      ? `<figure class="cm-qr"><img src="${escapeHtml(map.qr)}" alt="${escapeHtml(qrCaption)}" width="96" height="96" onerror="this.parentNode.remove()"><figcaption class="caption-5 text-muted">${escapeHtml(qrCaption)}</figcaption></figure>`
+      : '';
+    return `<div class="campus-map-card">
+      <div class="cm-map">${svg}${detail ? `<p class="caption-3 cm-detail">${escapeHtml(detail)}</p>` : ''}</div>
+      ${qr}
+    </div>`;
+  }
+
   /* ---------- Avatar Conversation & Local RAG Query ---------- */
-  function appendChatBubble(role, text, matches = [], gateOptions = [], ragTrace = null, suggestedQuestions = []) {
+  function appendChatBubble(role, text, matches = [], gateOptions = [], ragTrace = null, suggestedQuestions = [], campusMap = null) {
     if (!els.avatarChatFeed) return;
     const t = dict();
     const sender = role === 'student' ? t.studentSenderName : t.avatarSenderName;
@@ -401,12 +707,7 @@
     const avatarIconHtml =
       role === 'avatar'
         ? `<span class="chat-bubble-avatar" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 220 220" fill="none">
-              <rect x="34" y="44" width="152" height="132" rx="40" fill="var(--bg-elevated)" stroke="currentColor" stroke-width="12"/>
-              <circle cx="86" cy="100" r="13" fill="currentColor"/>
-              <circle cx="134" cy="100" r="13" fill="currentColor"/>
-              <path d="M86 136C96 146 124 146 134 136" stroke="currentColor" stroke-width="12" stroke-linecap="round"/>
-            </svg>
+            <svg width="20" height="20" viewBox="40 30 160 180" fill="none"><rect x="48" y="74" width="144" height="122" rx="54" fill="#F4F1EA"/><rect x="66" y="96" width="108" height="78" rx="36" fill="#042B49"/><ellipse cx="98" cy="128" rx="11" ry="14" fill="#8ACB7C"/><ellipse cx="142" cy="128" rx="11" ry="14" fill="#8ACB7C"/><path d="M108 154C114 160 126 160 132 154" stroke="#FFB606" stroke-width="6" stroke-linecap="round"/><path d="M120 36L182 58L120 80L58 58Z" fill="#549648"/><rect x="90" y="66" width="60" height="18" rx="6" fill="#549648"/></svg>
           </span>`
         : '';
 
@@ -415,6 +716,7 @@
       <div class="chat-bubble ${role === 'student' ? 'is-student' : 'is-avatar'}">
         <span class="caption-3 text-muted">${escapeHtml(sender)}</span>
         <p class="body-5" style="white-space: pre-wrap;">${escapeHtml(text)}</p>
+        ${role === 'avatar' ? renderCampusMap(campusMap) : ''}
         ${gateButtonsHtml}
         ${followupsHtml}
         ${sourcesHtml}
@@ -437,37 +739,116 @@
 
     const targetToSend = explicitTarget || state.pendingTarget || '';
 
+    // Streamed answer: LLM sentences arrive as soon as they pass the checks, so Jarvis
+    // starts talking after the first sentence instead of after the whole answer.
+    const wantsVoice = !state.muted && (!els.ttsAutoSpeak || els.ttsAutoSpeak.checked)
+      && (!els.ttsEngine || els.ttsEngine.value === 'server');
+    const rate = els.ttsRate ? Number(els.ttsRate.value) || 1.0 : 1.0;
+    let speechQ = null;
+    let streamed = false; // true once a real answer sentence was queued
+    let gotReply = false;
+    // Prepared answers arrive in ~0.2 s. When the LLM is needed, nothing may be ready for
+    // 1-3 s, so after 0.7 s Jarvis says a short cached "One moment." and the answer follows.
+    const hasArabicChars = /[؀-ۿ]/.test(cleanQ);
+    const hasEnglishWords = /[A-Za-z]{3,}/.test(cleanQ.replace(/\b(?:SSB|MSA|[A-Za-z]\s*[-#]?\s*\d{3})\b/gi, ''));
+    const qIsArabic = hasArabicChars || (state.lang === 'ar' && !hasEnglishWords);
+    const thinkingTimer = wantsVoice ? setTimeout(() => {
+      if (gotReply || speechQ) return;
+      stopSpeaking();
+      speechQ = createSpeechQueue(qIsArabic, rate);
+      speechQ.add(qIsArabic ? 'لحظة واحدة.' : 'One moment.');
+    }, 700) : null;
+
     try {
       const edgeModel = document.body.getAttribute('data-edge-model') || '';
       const selectedModel = els.ollamaModel ? els.ollamaModel.value : edgeModel;
       const useOllama = selectedModel !== 'rag_only';
-      const res = await fetch('/api/ask', {
+      const res = await fetch('/api/ask_stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: cleanQ,
+          lang: state.lang || '',
           use_ollama: useOllama,
           ollama_model: useOllama ? selectedModel : '',
           entry_gate: explicitGate || '',
           pending_target: targetToSend,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok || !res.body) {
+        clearTimeout(thinkingTimer);
+        gotReply = true;
+        if (speechQ) stopSpeaking();
+        const err = await res.json().catch(() => ({}));
         setAvatarState('idle');
-        appendChatBubble('avatar', data.error || 'Could not process this question.');
+        appendChatBubble('avatar', err.error || 'Could not process this question.');
         return;
       }
 
+      let data = null;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (value) buf += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === 'sentence' && wantsVoice) {
+            gotReply = true;
+            clearTimeout(thinkingTimer);
+            if (!speechQ) {
+              stopSpeaking();
+              speechQ = createSpeechQueue(isArabicText(ev.text), rate);
+            }
+            streamed = true;
+            speechQ.add(ev.text);
+          } else if (ev.type === 'final') {
+            gotReply = true;
+            clearTimeout(thinkingTimer);
+            data = ev;
+          }
+        }
+        if (done) break;
+      }
+      if (!data || data.error) {
+        if (speechQ) stopSpeaking();
+        setAvatarState('idle');
+        appendChatBubble('avatar', (data && data.error) || 'Could not process this question.');
+        return;
+      }
+      if (speechQ && streamed && data.retract) {
+        stopSpeaking(); // a later check rejected what was being said; say the final answer instead
+        speechQ = null;
+      }
+      if (speechQ && !streamed) {
+        // Only "One moment." was queued: the answer follows it in the same queue (no cut-off).
+        const ans = data.spoken_answer || summarizeForSpeech(data.answer || '', isArabicText(data.answer || ''));
+        if (ans && isArabicText(ans) === qIsArabic) {
+          speechQ.add(ans);
+          streamed = true;
+        } else {
+          // Answer in the other language (other voice): let "One moment." finish, then speak it.
+          speechQ.close();
+          await speechQ.done;
+          speechQ = null;
+        }
+      }
+
       const answer = data.answer || '';
-      state.lastAnswer = answer;
+      const spokenText = data.spoken_answer || summarizeForSpeech(answer, isArabicText(answer));
+      state.lastAnswer = spokenText || answer;
       state.pendingTarget = (data.needs_gate || (data.pending_target || '').startsWith('MSA_TOP_FAQ:'))
         ? (data.pending_target || '')
         : '';
       let followups = Array.isArray(data.suggested_questions) ? data.suggested_questions : [];
       const hasInteractiveOptions = Array.isArray(data.gate_options) && data.gate_options.length > 0;
       if (!followups.length && !data.needs_gate && !hasInteractiveOptions) {
-        const isArAns = /[\u0600-\u06FF]/.test(answer || cleanQ);
+        const isArAns = isArabicText(answer || cleanQ);
         followups = isArAns
           ? [
               'كيف تُدفع المصروفات الدراسية ورسوم الاعتماد البريطاني في MSA؟',
@@ -480,7 +861,7 @@
               'What are the faculties MSA University has?',
             ];
       }
-      appendChatBubble('avatar', answer, data.matches || [], data.gate_options || [], data.rag_trace || null, followups);
+      appendChatBubble('avatar', answer, data.matches || [], data.gate_options || [], data.rag_trace || null, followups, data.campus_map || null);
 
       if (els.avatarLatencyBadge) {
         els.avatarLatencyBadge.textContent = `${data.latency_ms} ms · ${data.mode}`;
@@ -499,12 +880,18 @@
       }
 
       const shouldAutoSpeak = !state.muted && (!els.ttsAutoSpeak || els.ttsAutoSpeak.checked);
-      if (shouldAutoSpeak && answer) {
-        await speakText(answer);
+      if (speechQ) {
+        speechQ.close(); // already speaking the streamed sentences
+        await speechQ.done;
+      } else if (shouldAutoSpeak && spokenText) {
+        await speakText(spokenText);
       } else {
         setAvatarState('idle');
       }
     } catch (_err) {
+      clearTimeout(thinkingTimer);
+      gotReply = true;
+      if (speechQ) stopSpeaking();
       setAvatarState('idle');
       appendChatBubble('avatar', 'Could not reach the local Flask server. Verify app.py is running.');
     }
@@ -517,71 +904,322 @@
     return state.lang === 'ar' ? 'ar-EG' : 'en-US';
   }
 
-  function toggleAvatarMic() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = dict().errNoSpeech;
-      if (!isStandaloneKiosk) showBanner(dict().errNoSpeech, 'error');
-      return;
+  /* 100% offline Speech-to-Text: record locally -> 16 kHz WAV -> Flask /api/stt -> Whisper.cpp.
+     (The browser's built-in SpeechRecognition is NOT used because Chrome sends that audio to Google.)
+     Includes a simple energy-based Voice Activity Detector (VAD): recording stops automatically
+     ~1.2 s after the student stops talking, or after 15 s max. */
+  // silenceMs: 950 ms gives enough room for natural pauses like "فين قاعة ... C111" without
+  // cutting off the room code, while keeping response snappy; threshold 0.012 catches softer voices.
+  const VAD = { threshold: 0.012, silenceMs: 950, noSpeechMs: 6500, maxMs: 15000 };
+
+  function encodeWav16k(float32Chunks, inputRate) {
+    const total = float32Chunks.reduce((n, c) => n + c.length, 0);
+    const merged = new Float32Array(total);
+    let off = 0;
+    float32Chunks.forEach((c) => { merged.set(c, off); off += c.length; });
+    const ratio = inputRate / 16000;
+    const outLen = Math.floor(merged.length / ratio);
+    const mono = new Float32Array(outLen);
+    let mean = 0;
+    for (let i = 0; i < outLen; i += 1) {
+      // simple averaging downsampler (acts as a low-pass anti-aliasing filter)
+      const start = Math.floor(i * ratio);
+      const end = Math.min(merged.length, Math.floor((i + 1) * ratio));
+      let sum = 0;
+      for (let j = start; j < end; j += 1) sum += merged[j];
+      const v = sum / Math.max(1, end - start);
+      mono[i] = v;
+      mean += v;
+    }
+    if (outLen > 0) {
+      mean /= outLen;
+      for (let i = 0; i < outLen; i += 1) mono[i] -= mean;
     }
 
+    // Trim long leading/trailing silence (keep 180 ms before speech and 220 ms after)
+    // so Whisper doesn't waste encoder frames or hallucinate on empty mic padding.
+    let trimStart = 0;
+    let trimEnd = outLen;
+    const frameSize = 320; // 20 ms at 16 kHz
+    let firstActive = -1;
+    let lastActive = -1;
+    for (let pos = 0; pos + frameSize <= outLen; pos += frameSize) {
+      let sq = 0;
+      for (let j = 0; j < frameSize; j += 1) {
+        const s = mono[pos + j];
+        sq += s * s;
+      }
+      if (Math.sqrt(sq / frameSize) > 0.008) {
+        if (firstActive === -1) firstActive = pos;
+        lastActive = pos + frameSize;
+      }
+    }
+    if (firstActive !== -1 && lastActive > firstActive) {
+      trimStart = Math.max(0, firstActive - 2880);   // 180 ms lead-in
+      trimEnd = Math.min(outLen, lastActive + 3520); // 220 ms tail
+    }
+    const trimmed = mono.subarray(trimStart, trimEnd);
+
+    // Gentle peak normalization for softer mics (capped at 3.5x so background hiss isn't boosted)
+    let peak = 0;
+    for (let i = 0; i < trimmed.length; i += 1) {
+      const a = Math.abs(trimmed[i]);
+      if (a > peak) peak = a;
+    }
+    const gain = peak > 0.03 && peak < 0.65 ? Math.min(3.5, 0.80 / peak) : 1.0;
+
+    const pcm = new Int16Array(trimmed.length);
+    for (let i = 0; i < trimmed.length; i += 1) {
+      const s = Math.max(-1, Math.min(1, trimmed[i] * gain));
+      pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const v = new DataView(buf);
+    const str = (o, s) => { for (let i = 0; i < s.length; i += 1) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+    new Int16Array(buf, 44).set(pcm);
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  function resetMicUi() {
+    state.listening = false;
+    if (els.avatarMicBtn) els.avatarMicBtn.classList.remove('is-active');
+    if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStart;
+  }
+
+  async function finishRecording(rec, hadSpeech) {
+    if (!rec || rec.finished) return;
+    rec.finished = true;
+    try { rec.processor.disconnect(); rec.source.disconnect(); } catch (_e) { /* noop */ }
+    rec.stream.getTracks().forEach((tr) => tr.stop());
+    const inputRate = rec.ctx.sampleRate;
+    rec.ctx.close();
+    state.recognition = null;
+    resetMicUi();
+
+    if (!hadSpeech) {
+      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = dict().avatarMicHint;
+      setAvatarState('idle');
+      return;
+    }
+    setAvatarState('thinking');
+    if (els.avatarLiveTranscript) {
+      els.avatarLiveTranscript.textContent = state.lang === 'ar' ? 'جارٍ التعرف على الصوت محلياً (Whisper.cpp)…' : 'Transcribing locally with Whisper.cpp…';
+    }
+    try {
+      const form = new FormData();
+      form.append('audio', encodeWav16k(rec.chunks, inputRate), 'question.wav');
+      const lang = resolveSpeechLang().slice(0, 2);
+      const res = await fetch(`/api/stt?lang=${encodeURIComponent(lang)}`, { method: 'POST', body: form });
+      const data = await res.json();
+      const query = (data.text || '').trim();
+      if (!res.ok || !query) {
+        if (els.avatarLiveTranscript) {
+          els.avatarLiveTranscript.textContent = data.error || (state.lang === 'ar' ? 'لم أسمعك جيداً، حاول مرة أخرى.' : "I didn't catch that. Please try again.");
+        }
+        setAvatarState('idle');
+        return;
+      }
+      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = `${query}  · ${data.latency_ms} ms STT`;
+      askAvatar(query);
+    } catch (_err) {
+      setAvatarState('idle');
+      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = 'Local speech service unreachable.';
+    }
+  }
+
+  /* ---------- Offline wake word: "Jarvis" ----------
+     A light microphone watch runs while the kiosk is idle. When someone speaks, the short clip
+     (with a 0.4 s pre-roll so the first syllable is kept) goes to /api/stt?wake=1, which uses the
+     fast Whisper tiny model. Small Whisper models spell the name loosely ("Chorvis", "Jafisa",
+     "جارفيس"), so the match is fuzzy. "Jarvis, where is C211?" is answered straight away;
+     "Jarvis" alone opens the normal listening mode for the question. */
+  function levenshtein(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+    for (let i = 1; i <= a.length; i += 1) {
+      for (let j = 1; j <= b.length; j += 1) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  function findWakeWord(text) {
+    const words = (text || '').split(/\s+/).filter(Boolean);
+    const clean = (w) => w.toLowerCase().replace(/[^a-z؀-ۿ]/g, '');
+    for (let i = 0; i < words.length && i < 4; i += 1) {
+      const w = clean(words[i]);
+      const pair = i + 1 < words.length ? w + clean(words[i + 1]) : '';
+      const latin = /^(j|ch|dj|g|sh|zh|y)[aeiou]{1,2}r?[vfwb][aeiouy]{1,2}[sz]+[aeo]?$/;
+      const arabic = /^(يا)?[جغچ][اى]?ر?[فڤو][يى]?[سص]/;
+      if (latin.test(w) || arabic.test(w) || (w.length >= 5 && w.length <= 8 && levenshtein(w, 'jarvis') <= 2)) {
+        return { index: i, rest: words.slice(i + 1).join(' ').replace(/^[\s,.!?،]+/, '') };
+      }
+      if (pair && (latin.test(pair) || levenshtein(pair, 'jarvis') <= 1)) {
+        return { index: i, rest: words.slice(i + 2).join(' ').replace(/^[\s,.!?،]+/, '') };
+      }
+    }
+    return null;
+  }
+  window.__findWakeWord = findWakeWord; // exposed for the browser test harness
+
+  const wake = { enabled: false, rec: null, busy: false };
+  const WAKE = { threshold: 0.03, silenceMs: 700, maxMs: 4500, minMs: 300, preRollChunks: 4 };
+
+  function wakeIsPaused() {
+    return wake.busy || state.listening || state.avatarState === 'thinking' || state.avatarState === 'speaking';
+  }
+
+  async function startWakeWord() {
+    if (wake.rec || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (_e) { return false; }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = ctx.createMediaStreamSource(stream);
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    const rec = { ctx, source, processor, stream, ring: [], seg: null, lastVoice: 0 };
+    processor.onaudioprocess = (evt) => {
+      const data = new Float32Array(evt.inputBuffer.getChannelData(0));
+      const now = performance.now();
+      if (wakeIsPaused()) { rec.ring = []; rec.seg = null; return; }
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 1) sum += data[i] * data[i];
+      const rms = Math.sqrt(sum / data.length);
+      if (!rec.seg) {
+        rec.ring.push(data);
+        if (rec.ring.length > WAKE.preRollChunks) rec.ring.shift();
+        if (rms > WAKE.threshold) { rec.seg = { chunks: rec.ring.slice(), start: now }; rec.lastVoice = now; }
+        return;
+      }
+      rec.seg.chunks.push(data);
+      if (rms > WAKE.threshold) rec.lastVoice = now;
+      const len = now - rec.seg.start;
+      if (now - rec.lastVoice > WAKE.silenceMs || len > WAKE.maxMs) {
+        const seg = rec.seg;
+        rec.seg = null; rec.ring = [];
+        if (len >= WAKE.minMs) checkWakeSegment(seg.chunks, ctx.sampleRate);
+      }
+    };
+    source.connect(processor);
+    processor.connect(ctx.destination);
+    wake.rec = rec;
+    return true;
+  }
+
+  function stopWakeWord() {
+    if (!wake.rec) return;
+    try { wake.rec.processor.disconnect(); wake.rec.source.disconnect(); } catch (_e) { /* noop */ }
+    wake.rec.stream.getTracks().forEach((tr) => tr.stop());
+    wake.rec.ctx.close();
+    wake.rec = null;
+  }
+
+  async function checkWakeSegment(chunks, rate) {
+    wake.busy = true;
+    try {
+      const form = new FormData();
+      form.append('audio', encodeWav16k(chunks, rate), 'wake.wav');
+      const res = await fetch('/api/stt?wake=1', { method: 'POST', body: form });
+      const data = await res.json();
+      const hit = res.ok ? findWakeWord(data.text || '') : null;
+      if (!hit) return;
+      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = state.lang === 'ar' ? 'نعم؟ أنا أسمعك…' : 'Yes? I am listening…';
+      if (hit.rest.split(/\s+/).filter(Boolean).length >= 3 && !/[؀-ۿ]/.test(hit.rest) && state.lang !== 'ar') {
+        askAvatar(hit.rest); // "Jarvis, where is the library?" in one breath
+      } else {
+        await toggleAvatarMic(); // "Jarvis" alone: listen for the question in the UI language
+      }
+    } catch (_e) {
+      /* wake word is best effort; tapping Speak always works */
+    } finally {
+      wake.busy = false;
+    }
+  }
+
+  async function setWakeEnabled(on) {
+    wake.enabled = on;
+    if (on) wake.enabled = await startWakeWord(); else stopWakeWord();
+    try { localStorage.setItem('campus_wake', wake.enabled ? 'on' : 'off'); } catch (_e) { /* noop */ }
+    const btn = document.getElementById('wake-toggle');
+    if (btn) btn.setAttribute('aria-pressed', String(wake.enabled));
+    updateWakeLabel();
+  }
+
+  function updateWakeLabel() {
+    const label = document.getElementById('wake-toggle-label');
+    if (label) label.textContent = state.lang === 'ar' ? (wake.enabled ? 'جارفيس: يعمل' : 'جارفيس: متوقف') : (wake.enabled ? '"Jarvis" on' : '"Jarvis" off');
+  }
+
+  const wakeBtn = document.getElementById('wake-toggle');
+  if (wakeBtn) {
+    wakeBtn.addEventListener('click', () => setWakeEnabled(!wake.enabled));
+    let saved = 'on';
+    try { saved = localStorage.getItem('campus_wake') || 'on'; } catch (_e) { /* noop */ }
+    if (saved === 'on') setTimeout(() => setWakeEnabled(true), 800);
+  }
+
+  async function toggleAvatarMic() {
     if (state.listening && state.recognition) {
-      state.recognition.stop();
+      finishRecording(state.recognition, state.recognition.hadSpeech);
       return;
     }
-
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = dict().errNoSpeech;
+      return;
+    }
     stopSpeaking();
-    const rec = new SpeechRec();
-    rec.lang = resolveSpeechLang();
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch (_err) {
+      if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = dict().errNoSpeech;
+      return;
+    }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = ctx.createMediaStreamSource(stream);
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    const rec = { ctx, source, processor, stream, chunks: [], hadSpeech: false, finished: false };
+    const startedAt = performance.now();
+    let lastVoiceAt = startedAt;
+
+    processor.onaudioprocess = (evt) => {
+      if (rec.finished) return;
+      const data = evt.inputBuffer.getChannelData(0);
+      rec.chunks.push(new Float32Array(data));
+      let sumSq = 0;
+      for (let i = 0; i < data.length; i += 1) sumSq += data[i] * data[i];
+      const rms = Math.sqrt(sumSq / data.length);
+      const now = performance.now();
+      if (rms > VAD.threshold) { rec.hadSpeech = true; lastVoiceAt = now; }
+      setVoiceLevel(rms * 10);
+      if (els.avatarLiveTranscript && rec.hadSpeech) {
+        const bars = '▮'.repeat(Math.min(12, Math.round(rms * 120)));
+        els.avatarLiveTranscript.textContent = `${state.lang === 'ar' ? 'أستمع…' : 'Listening…'} ${bars}`;
+      }
+      const silentFor = now - lastVoiceAt;
+      if ((rec.hadSpeech && silentFor > VAD.silenceMs) || now - startedAt > VAD.maxMs) {
+        finishRecording(rec, rec.hadSpeech);
+      } else if (!rec.hadSpeech && now - startedAt > VAD.noSpeechMs) {
+        finishRecording(rec, false);
+      }
+    };
+    source.connect(processor);
+    processor.connect(ctx.destination);
+
     state.recognition = rec;
     state.listening = true;
     setAvatarState('listening');
     if (els.avatarMicBtn) els.avatarMicBtn.classList.add('is-active');
     if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStop;
-
-    let finalTranscript = '';
-    rec.onresult = (evt) => {
-      let interim = '';
-      for (let i = evt.resultIndex; i < evt.results.length; i += 1) {
-        const piece = evt.results[i][0].transcript;
-        if (evt.results[i].isFinal) {
-          finalTranscript += piece;
-        } else {
-          interim += piece;
-        }
-      }
-      const preview = (finalTranscript || interim).trim();
-      if (preview && els.avatarLiveTranscript) {
-        els.avatarLiveTranscript.textContent = preview;
-      }
-      if (preview && els.avatarChatInput) {
-        els.avatarChatInput.value = preview;
-      }
-    };
-
-    rec.onerror = () => {
-      state.listening = false;
-      if (els.avatarMicBtn) els.avatarMicBtn.classList.remove('is-active');
-      if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStart;
-      setAvatarState('idle');
-    };
-
-    rec.onend = () => {
-      state.listening = false;
-      if (els.avatarMicBtn) els.avatarMicBtn.classList.remove('is-active');
-      if (els.avatarMicLabel) els.avatarMicLabel.textContent = dict().avatarMicStart;
-      const query = (finalTranscript || (els.avatarChatInput ? els.avatarChatInput.value : '')).trim();
-      if (query) {
-        if (els.avatarChatInput) els.avatarChatInput.value = '';
-        askAvatar(query);
-      } else {
-        setAvatarState('idle');
-      }
-    };
-
-    rec.start();
+    if (els.avatarLiveTranscript) els.avatarLiveTranscript.textContent = state.lang === 'ar' ? 'تكلّم الآن…' : 'Speak now…';
   }
 
   /* ---------- B11. Word-by-Word Scroll Tagline Reveal ---------- */
@@ -1134,6 +1772,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question,
+          lang: state.lang || '',
           use_ollama: els.useOllama.checked,
           ollama_model: els.ollamaModel.value,
           entry_gate: els.entryGate ? els.entryGate.value : '',
@@ -1190,6 +1829,14 @@
     if (els.avatarMicBtn) els.avatarMicBtn.addEventListener('click', toggleAvatarMic);
     if (els.avatarSpeakBtn) els.avatarSpeakBtn.addEventListener('click', () => speakText(state.lastAnswer, true));
     if (els.avatarStopBtn) els.avatarStopBtn.addEventListener('click', stopSpeaking);
+    if (els.avatarStage) {
+      els.avatarStage.addEventListener('click', () => {
+        if (state.avatarState === 'speaking') stopSpeaking();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.avatarState === 'speaking') stopSpeaking();
+    });
     if (els.avatarMuteBtn) els.avatarMuteBtn.addEventListener('click', () => applyMuteState(!state.muted));
     if (els.avatarClearBtn) els.avatarClearBtn.addEventListener('click', clearChatFeed);
     if (els.ttsAutoSpeak) {
@@ -1212,7 +1859,10 @@
         const btn = e.target.closest('.quick-prompt-btn');
         if (!btn) return;
         const prompt = btn.getAttribute('data-prompt');
-        if (prompt) askAvatar(prompt);
+        if (prompt) {
+          state.pendingTarget = '';
+          askAvatar(prompt);
+        }
       });
     }
     if (els.avatarChatFeed) {
@@ -1226,7 +1876,10 @@
               b.disabled = true;
             });
           }
-          if (query) askAvatar(query);
+          if (query) {
+            state.pendingTarget = '';
+            askAvatar(query);
+          }
           return;
         }
         const btn = e.target.closest('.gate-choice-btn');

@@ -36,8 +36,8 @@ window.CAMPUS_I18N = {
     optArabicEg: 'Egyptian Arabic',
     optEnglishUs: 'English',
     labelTtsEngine: 'Speech output',
-    optTtsBrowser: 'Browser voices (fast)',
-    optTtsServer: 'Local server WAV',
+    optTtsBrowser: 'Browser voices',
+    optTtsServer: 'Offline Piper voice (local)',
     labelTtsRate: 'Voice speed',
     labelAutoSpeak: 'Auto speak',
     btnReplayVoice: 'Replay voice',
@@ -46,9 +46,9 @@ window.CAMPUS_I18N = {
     btnUnmute: 'Muted',
     btnClearChat: 'Clear chat',
     chatTitle: 'Campus conversation',
-    avatarSenderName: 'Campus Avatar',
+    avatarSenderName: 'Jarvis · campus guide',
     studentSenderName: 'Student',
-    avatarWelcomeMsg: 'Welcome to MSA University. Ask me by voice or text in Arabic or English about faculties, five year study plans, room locations, campus architecture, or university rules.',
+    avatarWelcomeMsg: 'Hi, I am Jarvis, your offline campus guide. Just say "Jarvis" or tap Speak. Welcome to MSA University. Ask me by voice or text in Arabic or English about faculties, five year study plans, room locations, campus architecture, or university rules.',
     placeholderAvatarChat: 'Type your question in Arabic or English...',
     themeLight: 'Light',
     themeDark: 'Dark',
@@ -191,7 +191,7 @@ window.CAMPUS_I18N = {
     errNoFiles: 'Select at least one course file before gathering the dataset.',
     errFileTooLarge: 'One or more files exceed the 20 MB limit and were skipped.',
     errBadCourse: 'Enter a course or guide title before uploading.',
-    errNoSpeech: 'Voice recognition is not supported in this browser. Type your question instead.',
+    errNoSpeech: 'Microphone is unavailable or blocked. Allow microphone access, or type your question instead.',
     msgExportStarted: 'Dataset download started.',
     faqs: [
       {
@@ -259,8 +259,8 @@ window.CAMPUS_I18N = {
     optArabicEg: 'العربية المصرية',
     optEnglishUs: 'الإنجليزية',
     labelTtsEngine: 'محرك النطق الصوتي',
-    optTtsBrowser: 'أصوات المتصفح السريعة',
-    optTtsServer: 'صوت محلي من الخادم WAV',
+    optTtsBrowser: 'أصوات المتصفح',
+    optTtsServer: 'صوت Piper المحلي (بدون إنترنت)',
     labelTtsRate: 'سرعة النطق',
     labelAutoSpeak: 'نطق تلقائي',
     btnReplayVoice: 'إعادة النطق',
@@ -269,9 +269,9 @@ window.CAMPUS_I18N = {
     btnUnmute: 'مكتوم',
     btnClearChat: 'مسح المحادثة',
     chatTitle: 'محادثة المساعد الجامعي',
-    avatarSenderName: 'المساعد الجامعي',
+    avatarSenderName: 'جارفيس · مساعد الحرم الجامعي',
     studentSenderName: 'الطالب',
-    avatarWelcomeMsg: 'أهلاً بك في جامعة MSA. اسألني بالصوت أو الكتابة بالعربية أو الإنجليزية عن الكليات وخطط الدراسة ومواقع القاعات وعمارة الحرم واللوائح الجامعية.',
+    avatarWelcomeMsg: 'أهلاً، أنا جارفيس، مساعدك داخل الحرم الجامعي بدون إنترنت. قل "جارفيس" أو اضغط تحدث. أهلاً بك في جامعة MSA. اسألني بالصوت أو الكتابة بالعربية أو الإنجليزية عن الكليات وخطط الدراسة ومواقع القاعات وعمارة الحرم واللوائح الجامعية.',
     placeholderAvatarChat: 'اكتب سؤالك بالعربية أو الإنجليزية...',
     themeLight: 'فاتح',
     themeDark: 'داكن',
@@ -414,7 +414,7 @@ window.CAMPUS_I18N = {
     errNoFiles: 'اختر ملف مقرر واحد على الأقل قبل تجميع البيانات.',
     errFileTooLarge: 'بعض الملفات تجاوزت الحد الأقصى 20 ميجابايت وتم تخطيها.',
     errBadCourse: 'أدخل اسم المقرر أو الدليل قبل الرفع.',
-    errNoSpeech: 'التعرف الصوتي غير مدعوم في هذا المتصفح. يمكنك كتابة السؤال مباشرة.',
+    errNoSpeech: 'الميكروفون غير متاح أو محظور. اسمح بالوصول للميكروفون أو اكتب سؤالك مباشرة.',
     msgExportStarted: 'بدأ تنزيل ملف البيانات.',
     faqs: [
       {
@@ -447,4 +447,18 @@ window.CAMPUS_I18N = {
       }
     ]
   }
+};
+
+/* Quick question chips: English question (data-prompt in the templates) -> [Arabic label,
+   Arabic question]. Each Arabic question was checked to get the same prepared answer. */
+window.CAMPUS_CHIPS_AR = {
+  'What are the faculties MSA University has?': ['كليات الجامعة', 'ايه هي كليات الجامعة؟'],
+  'What are the tuition fees for each faculty?': ['المصروفات الدراسية', 'مصاريف الكليات كام؟'],
+  'How much is the university bus?': ['اشتراك الأتوبيس', 'اشتراك الاتوبيس بكام؟'],
+  'What restaurants are in the food court?': ['الفود كورت', 'ايه المطاعم اللي في الفود كورت؟'],
+  'What papers do I need to apply to MSA?': ['أوراق التقديم', 'ايه الاوراق المطلوبة للتقديم؟'],
+  'Where do I submit my admission papers?': ['أقدّم الأوراق فين', 'فين مكتب القبول؟'],
+  'What is the attendance rule and GPA probation policy at MSA University?': ['الحضور والمعدل', 'ايه قواعد الحضور والمعدل التراكمي في الجامعة؟'],
+  // No Arabic text about the campus architecture in the knowledge base yet: ask in English.
+  'What is the architectural design and campus layout of MSA University in 6th of October?': ['عمارة الحرم الجامعي', null],
 };

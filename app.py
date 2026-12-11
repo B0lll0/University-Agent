@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import queue
+import re
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.utils import secure_filename
@@ -27,7 +31,17 @@ from backend.dataset_builder import (
 )
 from backend.parsers import ALLOWED_EXTENSIONS, clean_text, detect_language, parse_uploaded_file
 from backend.rag_engine import EdgeRAGEngine
-from backend.tts_engine import get_tts_capabilities, synthesize_wav
+from backend.stt_engine import get_stt_capabilities, transcribe_wav, warm_up_whisper
+from backend.tts_engine import (
+    THINKING_PHRASES,
+    first_speech_piece,
+    get_tts_capabilities,
+    prewarm_tts_cache,
+    synthesize_wav,
+    warm_up_piper,
+)
+from backend import mqtt_bridge
+from backend.config import EDGE_LLM
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -119,7 +133,7 @@ def index() -> str:
 @app.route("/edge")
 @app.route("/kiosk")
 def edge_kiosk_page() -> str:
-    return render_template("edge.html", asset_v=ASSET_VERSION)
+    return render_template("edge.html", asset_v=ASSET_VERSION, edge_llm=EDGE_LLM)
 
 
 @app.route("/privacy")
@@ -149,10 +163,32 @@ def api_health() -> Response:
             "ollama": check_ollama_status(),
             "chromadb": check_chroma_status(),
             "rag": RAG_ENGINE.status,
+            "stt": get_stt_capabilities(),
             "tts": get_tts_capabilities(),
+            "edge_llm": EDGE_LLM,
             "stats": _compute_stats(store),
         }
     )
+
+
+@app.route("/api/stt", methods=["POST"])
+def api_stt() -> Response | tuple[Response, int]:
+    """Offline Speech-to-Text: the browser posts a 16 kHz mono WAV, Whisper.cpp transcribes it locally."""
+    audio = request.files.get("audio")
+    raw = audio.read() if audio else request.get_data()
+    if not raw:
+        return jsonify({"error": "No audio received."}), 400
+    if len(raw) > 8 * 1024 * 1024:
+        return jsonify({"error": "Recording is too long (max ~4 minutes)."}), 400
+    lang = str(request.args.get("lang") or request.form.get("lang") or "auto")
+    if request.args.get("wake") == "1":
+        # Wake-word check: fast tiny model, English, primed with the assistant's name.
+        result = transcribe_wav(raw, lang="en", model_size="tiny", prompt="Jarvis, where is the faculty?")
+    else:
+        result = transcribe_wav(raw, lang=lang)
+    if "error" in result:
+        return jsonify(result), 503
+    return jsonify(result)
 
 
 @app.route("/api/tts", methods=["POST"])
@@ -467,6 +503,7 @@ def api_ask() -> tuple[Response, int]:
     ollama_model = clean_text(str(body.get("ollama_model", "")))
     entry_gate = clean_text(str(body.get("entry_gate", "")))
     pending_target = clean_text(str(body.get("pending_target", "")))
+    ui_lang = clean_text(str(body.get("lang", "")))
     store = load_store()
     result = query_local_rag(
         question=question,
@@ -478,10 +515,172 @@ def api_ask() -> tuple[Response, int]:
         entry_gate=entry_gate,
         pending_target=pending_target,
         rag_engine=RAG_ENGINE,
+        ui_lang=ui_lang,
     )
+    mqtt_bridge.publish_answer(question, result)
     return jsonify(result), 200
 
 
+@app.route("/api/ask_stream", methods=["POST"])
+def api_ask_stream() -> Response:
+    """Same answer as /api/ask, streamed as NDJSON lines so the kiosk can start talking early.
+
+    {"type":"sentence","text":...}  a checked sentence of an LLM answer (speak it now)
+    {"type":"final", ...}            the full /api/ask result; "retract": true if sentences
+                                     already sent must be dropped (a later check rejected them)
+    """
+    body = request.get_json(silent=True) or {}
+    question = clean_text(str(body.get("question", "")))
+    if not question:
+        return jsonify({"error": "Type or speak a student question first."}), 400
+    use_ollama = bool(body.get("use_ollama", True))
+    ollama_model = clean_text(str(body.get("ollama_model", "")))
+    entry_gate = clean_text(str(body.get("entry_gate", "")))
+    pending_target = clean_text(str(body.get("pending_target", "")))
+    ui_lang = clean_text(str(body.get("lang", "")))
+    events: "queue.Queue[Optional[Dict[str, Any]]]" = queue.Queue()
+    sent: list = []
+    started = time.perf_counter()
+
+    def _on_piece(text: str) -> None:
+        sent.append(text)
+        events.put({"type": "sentence", "text": text, "t_ms": round((time.perf_counter() - started) * 1000, 1)})
+
+    def _worker() -> None:
+        try:
+            store = load_store()
+            result = query_local_rag(
+                question=question,
+                chunks=store.get("chunks", []),
+                qa_pairs=store.get("qa_pairs", []),
+                top_k=3,
+                use_ollama=use_ollama,
+                ollama_model=ollama_model,
+                entry_gate=entry_gate,
+                pending_target=pending_target,
+                rag_engine=RAG_ENGINE,
+                on_piece=_on_piece,
+                ui_lang=ui_lang,
+            )
+            spoken = " ".join(sent).strip()
+            answer_flat = " ".join(str(result.get("answer", "")).split())
+            result["retract"] = bool(spoken) and not answer_flat.startswith(" ".join(spoken.split())[:60])
+            result["type"] = "final"
+            events.put(result)
+            mqtt_bridge.publish_answer(question, result)
+        except Exception as exc:  # pragma: no cover
+            events.put({"type": "final", "error": f"Could not answer: {exc}", "retract": bool(sent)})
+        finally:
+            events.put(None)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+    def _generate():
+        while True:
+            item = events.get()
+            if item is None:
+                break
+            yield json.dumps(item, ensure_ascii=False) + "\n"
+
+    return Response(_generate(), mimetype="application/x-ndjson", headers={"X-Accel-Buffering": "no"})
+
+
+def _warm_up_llm() -> None:
+    """Load the embedding model and the kiosk LLM into GPU memory at start-up (avoids a 10+ s
+    model load on the first question) and keep them there."""
+
+    def _run() -> None:
+        import requests
+
+        from backend.config import EMBED_MODEL, OLLAMA_URL
+
+        try:
+            requests.post(f"{OLLAMA_URL}/api/embeddings", json={"model": EMBED_MODEL, "prompt": "warm up", "keep_alive": "60m"}, timeout=120)
+            requests.post(
+                f"{OLLAMA_URL}/api/chat",
+                json={"model": EDGE_LLM, "messages": [{"role": "user", "content": "Hi"}], "stream": False,
+                      "keep_alive": "60m", "options": {"num_predict": 1, "num_ctx": 2048}},
+                timeout=120,
+            )
+        except Exception:
+            pass
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _answer_for_mqtt_node(question: str) -> Dict[str, Any]:
+    """Answer a question that arrived from an ESP32-S3 node over MQTT (same RAG + LLM pipeline)."""
+    store = load_store()
+    return query_local_rag(
+        question=clean_text(question),
+        chunks=store.get("chunks", []),
+        qa_pairs=store.get("qa_pairs", []),
+        top_k=3,
+        use_ollama=True,
+        ollama_model=EDGE_LLM,
+        rag_engine=RAG_ENGINE,
+    )
+
+
+def _prewarm_speech() -> None:
+    """Cache the first spoken piece of every prepared answer (both languages, every variant),
+    the "not in my records" reply and the "One moment" phrase, so these start playing at once."""
+    from backend import dataset_builder, fast_answers
+
+    texts: list = [(THINKING_PHRASES["en"], "en"), (THINKING_PHRASES["ar"], "ar")]
+    for is_ar in (False, True):
+        refusal = dataset_builder._build_not_in_records_response("", is_ar, {}, 0.0)["answer"]
+        texts.append((first_speech_piece(refusal, is_ar), "ar" if is_ar else "en"))
+    for entry in fast_answers.ENTRIES:
+        for is_ar in (False, True):
+            if entry.get("builder"):
+                answers = {fast_answers._BUILDERS[entry["builder"]](fast_answers.norm(ex), is_ar) for ex in entry["examples"]}
+            else:
+                answers = {entry["ar"] if is_ar else entry["en"]}
+            for text in answers:
+                texts.append((first_speech_piece(text, is_ar), "ar" if is_ar else "en"))
+    seen, unique = set(), []
+    for item in texts:
+        if item[0] and item not in seen:
+            seen.add(item)
+            unique.append(item)
+    prewarm_tts_cache(unique)
+    threading.Thread(target=_prewarm_place_answers, daemon=True).start()
+
+
+# Common place / faculty questions whose answers are built without the LLM (room locator,
+# faculty guide). Their opening words are cached too, after the prepared answers.
+_PREWARM_QUESTIONS = [
+    "Where is the food court?", "ايه المطاعم اللي في الفود كورت؟", "Where is the library?", "فين المكتبة؟",
+    "Where is Student Affairs?", "فين شؤون الطلاب؟", "Where is the SSB?", "Where is the bus room?",
+    "Where is the Admission Office?", "فين مكتب القبول؟", "Where is the mosque?", "فين المسجد؟",
+    "Where is the clinic?", "Where is MSA on Google Maps?", "What are the faculties MSA University has?",
+    "ايه هي كليات الجامعة؟", "What are the tuition fees for each faculty?", "مصاريف الكليات كام؟",
+] + [f"Where is wing {w}?" for w in "ABCDE"] + [f"فين جناح {w}؟" for w in "ABCDE"]
+
+
+def _prewarm_place_answers() -> None:
+    try:
+        time.sleep(20)  # let the prepared-answer pieces and the model warm-ups go first
+        store = load_store()
+        for q in _PREWARM_QUESTIONS:
+            result = query_local_rag(
+                question=q, chunks=store.get("chunks", []), qa_pairs=store.get("qa_pairs", []),
+                top_k=3, use_ollama=False, rag_engine=RAG_ENGINE,
+            )
+            if str(result.get("mode", "")).startswith("msa_"):
+                text = str(result.get("answer", ""))
+                is_ar = bool(re.search(r"[؀-ۿ]", text))
+                synthesize_wav(first_speech_piece(text, is_ar), lang="ar" if is_ar else "en", rate=1.0)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
+    warm_up_piper()  # load both Piper voices now, not on the first question
+    warm_up_whisper()  # keep Whisper base + tiny loaded (whisper-server)
+    _warm_up_llm()  # load nomic-embed-text + the kiosk LLM into memory now
+    _prewarm_speech()  # cache the opening words of every prepared answer
+    mqtt_bridge.listen_for_node_questions(_answer_for_mqtt_node)
     port = int(os.environ.get("PORT", "5050"))
     app.run(host="127.0.0.1", port=port, debug=False)

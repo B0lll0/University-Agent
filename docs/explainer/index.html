@@ -1,0 +1,312 @@
+<title>Meet Jarvis, the Offline Campus Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; the question's journey is a numbered vertical path (the order is real). */
+:root {
+  --navy: #042B49;
+  --green: #549648;
+  --gold: #B57F00;
+  --bg: #FFFFFF;
+  --surface: #F1F5F8;
+  --surface-2: #E3EBF1;
+  --fg: #0B2236;
+  --fg-2: #3C556B;
+  --line: #CCD8E2;
+  --accent: #3F7F35;
+  --font-body: 'Manrope', 'Segoe UI', Tahoma, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #021B2E; --surface: #042B49; --surface-2: #0C4068; --fg: #F3F7FA; --fg-2: #B9CBDA;
+    --line: #1A5584; --accent: #8ACB7C; --gold: #FFB606; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #021B2E; --surface: #042B49; --surface-2: #0C4068; --fg: #F3F7FA; --fg-2: #B9CBDA;
+  --line: #1A5584; --accent: #8ACB7C; --gold: #FFB606; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.col { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; font-weight: 700; }
+h3 { font-size: 1.125rem; font-weight: 600; }
+p { margin: 0; text-wrap: pretty; }
+.lede { font-size: 1.125rem; color: var(--fg-2); }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+section { display: flex; flex-direction: column; gap: 16px; }
+.mono { font-family: var(--font-mono); font-size: 0.875em; }
+code { font-family: var(--font-mono); font-size: 0.875em; background: var(--surface-2); padding: 1px 6px; border-radius: 4px; }
+strong { font-weight: 700; }
+
+/* Hero */
+.hero { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; padding-top: 48px; }
+.hero-text { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.nour { width: 170px; height: 170px; }
+.nour .float { animation: float 4.8s cubic-bezier(0.22,1,0.36,1) infinite alternate; transform-box: fill-box; }
+.nour .blink { animation: blink 5s cubic-bezier(0.22,1,0.36,1) infinite; transform-box: fill-box; transform-origin: center; }
+.nour .tassel { animation: sway 3.6s cubic-bezier(0.22,1,0.36,1) infinite alternate; transform-box: fill-box; transform-origin: 0 0; }
+@keyframes float { to { transform: translateY(-7px); } }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes sway { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+@media (prefers-reduced-motion: reduce) { .nour * { animation: none !important; } }
+@media (max-width: 560px) { .hero { grid-template-columns: 1fr; } .nour { width: 130px; height: 130px; } }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.fact { background: var(--surface); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.fact b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.fact span { color: var(--fg-2); font-size: 0.875rem; }
+
+/* Journey */
+.journey { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.step { display: grid; grid-template-columns: 44px 1fr; gap: 16px; }
+.rail { display: flex; flex-direction: column; align-items: center; }
+.dot { width: 36px; height: 36px; border-radius: 50%; background: var(--navy); color: #FFFFFF; display: grid; place-items: center; font-family: var(--font-mono); font-weight: 500; flex: none; }
+:root[data-theme="dark"] .dot { background: var(--green); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dot { background: var(--green); } }
+.line { width: 2px; flex: 1; background: var(--line); margin: 4px 0; }
+.step:last-child .line { display: none; }
+.body { padding-bottom: 28px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tool { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--accent); }
+.like { background: var(--surface); border-radius: 10px; padding: 10px 14px; color: var(--fg-2); }
+.like b { color: var(--fg); }
+
+/* Concept cards */
+.concept { background: var(--surface); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Quantization demo */
+.quant { display: flex; flex-direction: column; gap: 14px; }
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 4px; gap: 4px; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 0.875rem; font-weight: 600; border: 0; border-radius: 999px; padding: 6px 14px; background: transparent; color: var(--fg-2); cursor: pointer; transition: background-color 300ms cubic-bezier(0.22,1,0.36,1), color 300ms cubic-bezier(0.22,1,0.36,1); }
+.seg button[aria-pressed="true"] { background: var(--green); color: #FFFFFF; }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: 150px 1fr 76px; gap: 10px; align-items: center; font-size: 0.875rem; }
+.bar-track { background: var(--surface-2); border-radius: 6px; height: 22px; position: relative; overflow: hidden; }
+.bar-fill { position: absolute; inset: 0 auto 0 0; background: var(--green); border-radius: 6px; transform-origin: left; transition: transform 500ms cubic-bezier(0.22,1,0.36,1); width: 100%; }
+.bar-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.ram-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--gold); }
+.legend { font-size: 0.8125rem; color: var(--fg-2); display: flex; gap: 16px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.digits { font-family: var(--font-mono); font-size: 0.9375rem; background: var(--surface-2); border-radius: 10px; padding: 12px 14px; overflow-x: auto; white-space: nowrap; }
+@media (max-width: 560px) { .bar-row { grid-template-columns: 1fr 64px; } .bar-row .bar-name { grid-column: 1 / -1; } }
+
+/* Tables */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.8125rem; color: var(--fg-2); font-weight: 600; background: var(--surface); }
+tr:last-child td { border-bottom: 0; }
+td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.ok { background: rgba(84,150,72,0.18); color: var(--accent); }
+.warn { background: rgba(255,182,6,0.2); color: var(--gold); }
+.limits li { margin-bottom: 6px; }
+.limits { margin: 0; padding-left: 20px; color: var(--fg-2); }
+.limits b { color: var(--fg); }
+.foot { color: var(--fg-2); font-size: 0.875rem; border-top: 1px solid var(--line); padding-top: 20px; }
+</style>
+
+<div class="col">
+
+  <header class="hero">
+    <div class="hero-text">
+      <span class="eyebrow">MSA University · AI project explained</span>
+      <h1>Meet Jarvis, the campus guide that works with the internet switched off</h1>
+      <p class="lede">A new student walks up to a screen at the faculty entrance and says “Jarvis” and asks, in Egyptian Arabic or English, "What papers do I need to apply?" Jarvis listens, finds the answer in MSA's own documents, and says it out loud. All the thinking happens inside one small computer. This page explains how, with no engineering background needed.</p>
+    </div>
+    <svg class="nour" viewBox="40 20 160 210" role="img" aria-label="Jarvis, the avatar">
+      <g class="float">
+        <rect x="34" y="112" width="20" height="44" rx="10" fill="#549648"/>
+        <rect x="186" y="112" width="20" height="44" rx="10" fill="#549648"/>
+        <rect x="100" y="190" width="40" height="16" rx="8" fill="#C9D6E2"/>
+        <path d="M78 214C86 202 154 202 162 214Z" fill="#FFB606"/>
+        <rect x="48" y="74" width="144" height="122" rx="54" fill="#F4F1EA" stroke="#C9D6E2" stroke-width="2"/>
+        <rect x="66" y="96" width="108" height="78" rx="36" fill="#042B49"/>
+        <g class="blink"><ellipse cx="98" cy="128" rx="11" ry="14" fill="#8ACB7C"/><ellipse cx="142" cy="128" rx="11" ry="14" fill="#8ACB7C"/></g>
+        <circle cx="102" cy="122" r="3.5" fill="#FFFFFF"/><circle cx="146" cy="122" r="3.5" fill="#FFFFFF"/>
+        <path d="M108 154C114 160 126 160 132 154" stroke="#FFB606" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+        <rect x="90" y="66" width="60" height="18" rx="6" fill="#021B2E"/>
+        <path d="M120 36L182 58L120 80L58 58Z" fill="#021B2E"/>
+        <circle cx="120" cy="58" r="4" fill="#FFB606"/>
+        <g class="tassel"><path d="M120 58L170 62L170 86" stroke="#FFB606" stroke-width="3" stroke-linecap="round" fill="none"/><rect x="165" y="84" width="10" height="16" rx="4" fill="#FFB606"/></g>
+      </g>
+    </svg>
+  </header>
+
+  <div class="facts" aria-label="Project at a glance">
+    <div class="fact"><b>0</b><span>internet requests while answering</span></div>
+    <div class="fact"><b>10</b><span>MSA guides it learned from</span></div>
+    <div class="fact"><b>241</b><span>searchable "meaning cards"</span></div>
+    <div class="fact"><b>0.92 GB</b><span>size of its language brain</span></div>
+  </div>
+
+  <section>
+    <span class="eyebrow">Why offline?</span>
+    <h2>Why not just use ChatGPT on a tablet?</h2>
+    <p>A cloud chatbot sends every question, and every recording of a student's voice, to a company's servers abroad. It stops working when the Wi-Fi is bad, it can invent answers about MSA it has never seen, and every question costs money. The professor's brief asks for the opposite: an <strong>edge AI</strong> system. "Edge" means the AI runs at the edge of the network, on the device in front of you, instead of in a far-away data center.</p>
+    <p class="like"><b>Think of it like this:</b> a cloud chatbot is phoning a call center for every question. An edge system is a well-trained receptionist sitting right at the desk, holding the university handbook.</p>
+  </section>
+
+  <section>
+    <span class="eyebrow">The journey of one question</span>
+    <h2>What happens between "فين كلية الهندسة؟" and the answer</h2>
+    <ol class="journey">
+      <li class="step"><div class="rail"><span class="dot">1</span><span class="line"></span></div><div class="body">
+        <h3>Jarvis hears its name, then knows when you stopped talking</h3>
+        <p>You say <strong>“Jarvis”</strong> (or tap <em>Speak</em>). While idle, the kiosk quietly checks short sound clips for its name with the smallest Whisper model, about 1 second each, still offline. Saying “Jarvis, where is the library?” in one breath works too. The screen records your voice and watches how loud it is. About 1.2 seconds after you go quiet, it stops on its own. While you talk, Jarvis's ear pads and the rings around it grow with your voice, so you know it is listening.</p>
+        <span class="tool">Voice activity detection · runs in the kiosk browser</span>
+      </div></li>
+      <li class="step"><div class="rail"><span class="dot">2</span><span class="line"></span></div><div class="body">
+        <h3>Your voice becomes text</h3>
+        <p>The recording goes to <strong>Whisper.cpp</strong>, a free speech-recognition program originally trained by OpenAI and rewritten to run fast on ordinary processors. It turns sound into words in Arabic or English. We use the "base" size (142 MB). A 3-second question took about 3 seconds on the test laptop.</p>
+        <p class="like"><b>Why not the browser's own voice typing?</b> In Chrome, that feature secretly sends your audio to Google. That would break the "100% offline" promise, so we replaced it.</p>
+        <span class="tool">Whisper.cpp · ggml-base.bin · on the device</span>
+      </div></li>
+      <li class="step"><div class="rail"><span class="dot">3</span><span class="line"></span></div><div class="body">
+        <h3>It searches MSA's documents by meaning, not by exact words</h3>
+        <p>Before the kiosk ever opened, we took MSA's admission guide, fee tables, building maps, study plans and FAQs (10 files) and cut them into 241 small pieces: 147 passages plus 94 ready-made question and answer pairs. Each passage was turned into a list of 768 numbers by a small model called <strong>nomic-embed-text</strong>. These numbers describe what the passage <em>means</em>. They are stored in a database called <strong>ChromaDB</strong>.</p>
+        <p>Your question gets turned into numbers the same way, and the database finds the 3 passages whose meaning is closest. This is why "papers to apply" can find a passage titled "required admission documents" even though no word matches.</p>
+        <p class="like"><b>Think of it like this:</b> every passage gets a pin on a giant map, placed by its topic. Fees sit near scholarships; building C sits near room C211. Your question gets a pin too, and we pick its nearest neighbours.</p>
+        <span class="tool">Embeddings: nomic-embed-text · Vector database: ChromaDB</span>
+      </div></li>
+      <li class="step"><div class="rail"><span class="dot">4</span><span class="line"></span></div><div class="body">
+        <h3>A small language model writes the answer, from those passages only</h3>
+        <p>The 3 passages and your question go to the <strong>LLM</strong> (large language model), the part that can actually write sentences. We tell it: "Answer only from these passages. If they do not contain the answer, say NOT_IN_RECORDS." This method is called <strong>RAG</strong>, retrieval augmented generation.</p>
+        <p class="like"><b>Think of it like this:</b> RAG turns a closed-book exam into an open-book exam. The model is not trusted to remember MSA's fees; it is handed the right page and asked to read from it.</p>
+        <span class="tool">Ollama · Qwen 2.5 1.5B, 4-bit (Q4_K_M)</span>
+      </div></li>
+      <li class="step"><div class="rail"><span class="dot">5</span><span class="line"></span></div><div class="body">
+        <h3>Two safety checks catch made-up answers</h3>
+        <p>Small models sometimes answer from general knowledge anyway. In testing, asked in Arabic "Who won the World Cup in Qatar?", one model replied "Qatar." So before an answer is shown, Jarvis checks that its words really come from the retrieved MSA passages, and if the answer does not even mention what you asked about, the model is asked a quick yes or no: "Does this answer the question?" If either check fails, Jarvis says it does not know and offers to guide you to Student Affairs.</p>
+        <span class="tool">Grounding check + relevance check · backend/rag_engine.py</span>
+      </div></li>
+      <li class="step"><div class="rail"><span class="dot">6</span><span class="line"></span></div><div class="body">
+        <h3>The answer is spoken aloud, and Jarvis moves its mouth with the voice</h3>
+        <p><strong>Piper</strong>, a small offline voice engine, reads the answer in an Arabic or English voice. While it plays, the kiosk measures how loud the voice is at each moment and opens Jarvis's mouth to match, which is a simple form of lip-sync. The text also appears on screen with the sources it came from.</p>
+        <span class="tool">Piper TTS · ar_JO-kareem + en_US-lessac voices</span>
+      </div></li>
+    </ol>
+  </section>
+
+  <section class="concept" aria-labelledby="ollama-h">
+    <span class="eyebrow">Spotlight</span>
+    <h2 id="ollama-h">Ollama: the app store and engine for AI brains</h2>
+    <p>An AI model is just a big file of numbers. To use it you need a program that loads that file into memory and runs it efficiently. <strong>Ollama</strong> does that job. One command downloads a model (<code>ollama pull llama3.2:1b-instruct-q4_K_M</code>), and then any program on the same computer can ask it questions through a local address, <span class="mono">http://127.0.0.1:11434</span>. "127.0.0.1" means "this computer itself", so the question never leaves the machine.</p>
+    <p>Under the hood Ollama uses <strong>llama.cpp</strong>, the engine the brief also names. It lets the same kiosk code switch between Llama, Phi-3 and Qwen by changing one setting.</p>
+    <p class="like"><b>Think of it like this:</b> the model is a game cartridge, and Ollama is the console. Swap cartridges and the console keeps working the same way.</p>
+  </section>
+
+  <section class="concept" aria-labelledby="q-h">
+    <span class="eyebrow">Spotlight</span>
+    <h2 id="q-h">Quantization: how a 7.6 GB brain fits in 2.2 GB</h2>
+    <p>A language model is billions of numbers, called <strong>parameters</strong>. Phi-3 Mini has 3.8 billion. Normally each one is stored with 16 bits of precision, which is very exact and very large. <strong>Quantization</strong> stores each number with fewer bits, rounding it to a nearby value. The brief asks for 4-bit quantization, written <code>Q4_K_M</code>: roughly 4 bits per number, with a little extra precision kept for the parts that matter most (the "K" and "M").</p>
+    <p class="digits" aria-label="Example of rounding one parameter">one parameter at 16-bit: 0.0372314453 &nbsp;→&nbsp; at 4-bit: ≈ 0.0371 &nbsp;(one of only 16 possible levels in its group)</p>
+    <p class="like"><b>Think of it like this:</b> saving a photo as a smaller JPEG. You lose detail you barely notice, and the file becomes a quarter of the size. Rounding prices to the nearest pound works the same way: the total stays almost right.</p>
+
+    <div class="quant">
+      <h3>Try it: model size at different precisions</h3>
+      <div class="seg" role="group" aria-label="Choose precision">
+        <button type="button" id="p16" data-bits="16" aria-pressed="false">16-bit (original)</button>
+        <button type="button" id="p8" data-bits="8.5" aria-pressed="false">8-bit</button>
+        <button type="button" id="p4" data-bits="4.85" aria-pressed="true">4-bit Q4_K_M</button>
+      </div>
+      <div class="bars" id="bars"></div>
+      <div class="legend"><span><i style="background: var(--green)"></i>model size</span><span><i style="background: var(--gold)"></i>4 GB, the memory of a basic Raspberry Pi 4 (the system needs some of it too)</span></div>
+      <p id="quant-note" style="color: var(--fg-2); font-size: 0.9375rem;"></p>
+    </div>
+    <p>The cost is a small loss of quality, which hurts most in smaller models and in languages like Arabic that were less common in their training data. That trade-off is exactly what we measured below.</p>
+  </section>
+
+  <section>
+    <span class="eyebrow">What we measured</span>
+    <h2>Three 4-bit brains, same questions, same MSA documents</h2>
+    <p>The brief names Phi-3 Mini and Llama 3.2 1B and asks the team to compare them. We added Qwen 2.5 1.5B because it is known for better Arabic. Times are from the development laptop (a GTX 1050 graphics card with 3 GB); a Raspberry Pi will be slower.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model (all Q4_K_M)</th><th>Size</th><th>Answer time</th><th>Quality in our tests</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Llama 3.2 1B</strong><br><span style="color: var(--fg-2); font-size: 0.8125rem;">named in the brief</span></td><td class="num">0.75 GB</td><td class="num">2 to 6 s</td><td><span class="pill ok">fastest</span> Fastest, but too cautious: it refused “What documents are required for admission?” even with the answer in front of it.</td></tr>
+          <tr><td><strong>Qwen 2.5 1.5B</strong><br><span style="color: var(--fg-2); font-size: 0.8125rem;">kiosk default</span></td><td class="num">0.92 GB</td><td class="num">3 to 8 s</td><td><span class="pill ok">most accurate</span> Best Arabic, passed the most automatic checks. Chosen as the kiosk default.</td></tr>
+          <tr><td><strong>Phi-3 Mini 3.8B</strong><br><span style="color: var(--fg-2); font-size: 0.8125rem;">named in the brief</span></td><td class="num">2.23 GB</td><td class="num">20 to 32 s</td><td><span class="pill warn">too slow</span> Good English, but its Arabic answer was nonsense.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Many common questions (fees by faculty, room locations, the list of faculties) do not need the language model at all. They are answered from prepared MSA tables in about <strong>0.2 seconds</strong>.</p>
+  </section>
+
+  <section>
+    <span class="eyebrow">The face of the system</span>
+    <h2>Why an avatar, and what its moods mean</h2>
+    <p>A blank chat box at an entrance does not invite anyone to talk. Jarvis gives the kiosk a friendly face and, more usefully, shows what the system is doing so students are never left wondering. It wears MSA's own green and dark blue, taken from the university website.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Jarvis is…</th><th>What you see</th><th>What the computer is doing</th></tr></thead>
+        <tbody>
+          <tr><td>Idle</td><td>Floats gently, blinks, glances around, eyes follow your finger</td><td>Waiting</td></tr>
+          <tr><td>Listening</td><td>Rings and green ear pads grow with your voice</td><td>Recording and detecting silence</td></tr>
+          <tr><td>Thinking</td><td>Looks up, dots orbit its head, cap tilts</td><td>Whisper, the search and the LLM are working</td></tr>
+          <tr><td>Speaking</td><td>Mouth opens and closes with the real voice</td><td>Piper is playing the answer</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">Honest limits</span>
+    <h2>What still needs work</h2>
+    <ul class="limits">
+      <li><b>The 2-second goal.</b> Prepared answers take 0.2 s, but answers written by the language model take several seconds. Reaching 2 s would need the model to stream words out as it writes them, with Piper speaking sentence by sentence.</li>
+      <li><b>Egyptian Arabic speech.</b> Whisper "base" understands clear Arabic, but dialect and noisy hallways reduce accuracy. A larger Whisper model helps but is slower on a Raspberry Pi.</li>
+      <li><b>Small models make small mistakes.</b> The safety checks stop made-up facts, but a 1B model sometimes refuses a question it could have answered.</li>
+      <li><b>Hardware.</b> The ESP32-S3 satellite screens and the Raspberry Pi install script are written but have not yet been tested on real boards.</li>
+    </ul>
+  </section>
+
+  <p class="foot">Built from the brief "Edge AI Avatar for Campus Assistant for New Student Onboarding." Stack: Flask web app, Whisper.cpp, nomic-embed-text with ChromaDB, Ollama running 4-bit Qwen 2.5 1.5B (default), Llama 3.2 1B and Phi-3 Mini, Piper voices, and an optional ESP32-S3 network over MQTT.</p>
+</div>
+
+<script>
+(() => {
+  // parameters in billions (from the model cards) and the measured 4-bit file sizes from Ollama
+  const models = [
+    { name: 'Llama 3.2 1B', params: 1.24 },
+    { name: 'Qwen 2.5 1.5B', params: 1.54 },
+    { name: 'Phi-3 Mini 3.8B', params: 3.82 },
+  ];
+  const maxGB = 8;           // scale: 0 to 8 GB
+  const ramGB = 4;
+  const bars = document.getElementById('bars');
+  const note = document.getElementById('quant-note');
+  bars.innerHTML = models.map((m, i) => `
+    <div class="bar-row">
+      <span class="bar-name">${m.name}</span>
+      <div class="bar-track"><div class="bar-fill" id="fill-${i}"></div><span class="ram-mark" style="left:${(ramGB / maxGB) * 100}%"></span></div>
+      <span class="bar-val" id="val-${i}"></span>
+    </div>`).join('');
+  function render(bits) {
+    models.forEach((m, i) => {
+      const gb = (m.params * 1e9 * bits) / 8 / 1e9;
+      document.getElementById('fill-' + i).style.transform = `scaleX(${Math.min(1, gb / maxGB)})`;
+      document.getElementById('val-' + i).textContent = gb.toFixed(2) + ' GB';
+    });
+    const phi = (3.82 * bits) / 8;
+    note.textContent = bits >= 16
+      ? `At full 16-bit precision Phi-3 Mini needs about ${phi.toFixed(1)} GB, more than a 4 GB Raspberry Pi has in total.`
+      : bits > 5
+        ? `At 8-bit everything halves, but Phi-3 still needs about ${phi.toFixed(1)} GB.`
+        : `At 4-bit all three fit. Ollama reports the real files as 0.75 GB, 0.92 GB and 2.23 GB, close to this estimate.`;
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.bits) === bits)));
+  }
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => render(Number(b.dataset.bits))));
+  render(4.85);
+})();
+</script>

@@ -4,3 +4,6 @@ pypdf>=4.0.0
 python-docx>=1.1.0
 python-pptx>=1.0.0
 requests>=2.31.0
+paho-mqtt>=2.0.0  # optional: ESP32-S3 node network
+qrcode>=7.4  # optional: only to regenerate static/img/qr (scripts/make_campus_qr.py)
+piper-tts>=1.3  # in-process Piper: keeps voices + Arabic tashkeel loaded (~3x faster Arabic speech)

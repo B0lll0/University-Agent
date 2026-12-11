@@ -16,4 +16,5 @@ exec "$BROWSER" \
   --disable-infobars \
   --disable-session-crashed-bubble \
   --autoplay-policy=no-user-gesture-required \
+  --use-fake-ui-for-media-stream \
   "$URL"

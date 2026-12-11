@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jarvis · MSA</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, #12395c, #071526 70%);
+      color: #e8f1fb; font-family: "Segoe UI", system-ui, sans-serif; }
+    .box { text-align: center; }
+    img { width: 132px; height: 132px; animation: bob 2.4s ease-in-out infinite; filter: drop-shadow(0 10px 30px #2ec4ff55); }
+    h1 { margin: 18px 0 4px; font-weight: 600; letter-spacing: .03em; }
+    p { margin: 0; color: #9db4cc; }
+    .dots span { display: inline-block; width: 8px; height: 8px; margin: 18px 4px 0; border-radius: 50%; background: #2ec4ff;
+      animation: blink 1.2s infinite; }
+    .dots span:nth-child(2) { animation-delay: .2s; } .dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes bob { 50% { transform: translateY(-8px); } }
+    @keyframes blink { 50% { opacity: .2; } }
+    #slow { display: none; margin-top: 14px; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <img src="jarvis.png" alt="">
+    <h1>Jarvis</h1>
+    <p>Starting your offline campus guide… · جاري التشغيل</p>
+    <div class="dots"><span></span><span></span><span></span></div>
+    <p id="slow">Still starting — the AI model is loading. Logs: launcher\logs</p>
+  </div>
+  <script>
+    const target = decodeURIComponent(location.hash.slice(1)) || 'http://127.0.0.1:5050/edge';
+    const base = new URL(target).origin + '/';
+    const t0 = Date.now();
+    async function check() {
+      try {
+        await fetch(base, { mode: 'no-cors', cache: 'no-store' }); // resolves once the server accepts connections
+        location.replace(target);
+        return;
+      } catch (_) { /* not up yet */ }
+      if (Date.now() - t0 > 25000) document.getElementById('slow').style.display = 'block';
+      setTimeout(check, 700);
+    }
+    check();
+  </script>
+</body>
+</html>

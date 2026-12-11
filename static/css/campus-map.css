@@ -1,0 +1,44 @@
+/* ---------- Offline main-building map inside Jarvis answers ---------- */
+.campus-map-card {
+  display: flex;
+  gap: var(--space-100, 12px);
+  align-items: center;
+  margin-top: var(--space-75, 10px);
+  padding: var(--space-75, 10px);
+  border-radius: var(--radius-md, 12px);
+  background-color: var(--bg-nested);
+  border: 1px solid var(--border-subtle);
+}
+.campus-map-card .cm-map { flex: 1 1 auto; min-width: 0; }
+.cm-svg { display: block; width: 100%; max-width: 440px; height: auto; }
+.cm-corridor { stroke: var(--text-muted, #8aa0b4); stroke-width: 5; stroke-linecap: round; opacity: .35; }
+.cm-hall { fill: none; stroke: var(--text-muted, #8aa0b4); stroke-width: 4; opacity: .5; }
+.cm-wing.is-dim { opacity: .28; }
+.cm-wing.is-lit line { filter: drop-shadow(0 0 4px rgba(255, 255, 255, .25)); }
+.cm-wing-label { font: 700 15px/1 "Manrope", sans-serif; text-anchor: middle; }
+.cm-ssb-box { fill: none; stroke: var(--msa-gold, #FFB606); stroke-width: 2.5; }
+.cm-ssb-label { font: 700 11px/1 "Geist Mono", monospace; fill: var(--msa-gold, #FFB606); text-anchor: middle; }
+.cm-ssb.is-dim { opacity: .3; }
+.cm-ssb.is-lit .cm-ssb-box { fill: rgba(255, 182, 6, .18); }
+.cm-entrance { font: 700 11px/1 "Geist Mono", monospace; fill: var(--text-secondary, #c9d6e2); text-anchor: middle; }
+.cm-route {
+  fill: none;
+  stroke: var(--msa-gold, #FFB606);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 7 6;
+  animation: cm-march 1.2s linear infinite;
+}
+.cm-target { fill: var(--msa-gold, #FFB606); stroke: #021B2E; stroke-width: 2; }
+.cm-here-dot { fill: var(--msa-green, #549648); stroke: #fff; stroke-width: 2; }
+.cm-here-pulse { fill: var(--msa-green, #549648); opacity: .35; transform-box: fill-box; transform-origin: center; animation: cm-pulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.cm-here-label { font: 600 10px/1 "Manrope", sans-serif; fill: var(--text-primary, #fff); }
+.cm-side { font: 600 10px/1 "Manrope", sans-serif; fill: var(--text-muted, #8aa0b4); text-anchor: middle; }
+.cm-detail { margin-top: var(--space-50, 6px); color: var(--msa-gold, #FFB606); font-family: "Geist Mono", monospace; }
+.cm-qr { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 110px; text-align: center; }
+.cm-qr img { background: #fff; border-radius: 8px; padding: 4px; }
+@keyframes cm-march { to { stroke-dashoffset: -26; } }
+@keyframes cm-pulse { 0% { transform: scale(.6); opacity: .5; } 100% { transform: scale(1.8); opacity: 0; } }
+@media (max-width: 640px) { .campus-map-card { flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) { .cm-route, .cm-here-pulse { animation: none; } }

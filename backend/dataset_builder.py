@@ -5,6 +5,8 @@ Designed for the Offline Edge AI Campus Assistant (Raspberry Pi + Ollama + Chrom
 
 from __future__ import annotations
 
+from backend.config import OLLAMA_URL
+
 import csv
 import hashlib
 import io
@@ -29,8 +31,9 @@ from backend.msa_curricula import (
     build_study_plans_markdown,
 )
 from backend.parsers import ExtractedSection, clean_text, detect_language, parse_uploaded_file
+from backend import campus_map, fast_answers
 
-TOKEN_RE = re.compile(r"[\u0600-\u06FF]+|[A-Za-z0-9]+")
+TOKEN_RE = re.compile(r"[\u0621-\u065F\u0660-\u0669\u0670]+|[A-Za-z0-9]+")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?؟\n])\s+")
 
 
@@ -187,7 +190,7 @@ def _synthesize_grounded_qa(chunk: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     return question, body
 
 
-def _try_ollama_qa(chunk: Dict[str, Any], model: str, ollama_url: str = "http://127.0.0.1:11434") -> List[Tuple[str, str]]:
+def _try_ollama_qa(chunk: Dict[str, Any], model: str, ollama_url: str = OLLAMA_URL) -> List[Tuple[str, str]]:
     """Optionally generate grounded Q&A pairs via local Ollama LLM."""
     prompt = (
         "You are preparing an offline campus assistant dataset. "
@@ -275,7 +278,7 @@ def normalize_arabic(token: str) -> str:
     token = token.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
     token = token.replace("ى", "ي").replace("ة", "ه")
     token = token.lower()
-    if re.match(r"^[\u0600-\u06FF]{4,}$", token):
+    if re.match(r"^[\u0621-\u064A]{4,}$", token):
         for prefix in ("وال", "بال", "كال", "فال", "لل", "ال"):
             if token.startswith(prefix) and len(token) - len(prefix) >= 3:
                 token = token[len(prefix) :]
@@ -296,68 +299,62 @@ MSA_BUILDINGS: Dict[str, Dict[str, str]] = {
     "A": {
         "en_name": "Building A",
         "ar_name": "مبنى A",
-        "en_desc": "Houses University Administration, Faculty of Languages, Faculty of Mass Communication, and Faculty of Management Sciences.",
-        "ar_desc": "يضم الإدارة الجامعية وكليات اللغات والإعلام والعلوم الإدارية.",
+        "en_desc": "Orange wing A on the Faculties of Arts and Humanities side of the main building (Languages, Mass Communication, Management Sciences); nearest outside door is Entrance I.",
+        "ar_desc": "الجناح البرتقالي A في جهة كليات الآداب والعلوم الإنسانية (اللغات والإعلام والعلوم الإدارية)، وأقرب مدخل هو مدخل I.",
     },
     "1": {
         "en_name": "Building A",
         "ar_name": "مبنى A",
-        "en_desc": "Houses University Administration, Faculty of Languages, Faculty of Mass Communication, and Faculty of Management Sciences.",
-        "ar_desc": "يضم الإدارة الجامعية وكليات اللغات والإعلام والعلوم الإدارية.",
+        "en_desc": "Orange wing A on the Faculties of Arts and Humanities side of the main building (Languages, Mass Communication, Management Sciences); nearest outside door is Entrance I.",
+        "ar_desc": "الجناح البرتقالي A في جهة كليات الآداب والعلوم الإنسانية (اللغات والإعلام والعلوم الإدارية)، وأقرب مدخل هو مدخل I.",
     },
     "B": {
         "en_name": "Building B",
         "ar_name": "مبنى B",
-        "en_desc": "Serves as the Student Services Building (SSB) housing Student Affairs, registration support, student activities, seminar rooms, career events, and the campus Cinema Hall.",
-        "ar_desc": "مبنى خدمات الطلاب (SSB) ويضم شؤون الطلاب والأنشطة الطلابية وقاعات الندوات وقاعة السينما الجامعية.",
-    },
-    "2": {
-        "en_name": "Building B",
-        "ar_name": "مبنى B",
-        "en_desc": "Serves as the Student Services Building (SSB) housing Student Affairs, registration support, student activities, seminar rooms, career events, and the campus Cinema Hall.",
-        "ar_desc": "مبنى خدمات الطلاب (SSB) ويضم شؤون الطلاب والأنشطة الطلابية وقاعات الندوات وقاعة السينما الجامعية.",
+        "en_desc": "Dark blue wing B on the Faculties of Arts and Humanities side of the main building (Languages, Mass Communication, Management Sciences); nearest outside door is Entrance II.",
+        "ar_desc": "الجناح الأزرق الغامق B في جهة كليات الآداب والعلوم الإنسانية، وأقرب مدخل هو مدخل II.",
     },
     "SSB": {
-        "en_name": "Building B (SSB — Student Services Building)",
-        "ar_name": "مبنى B (مبنى خدمات الطلاب SSB)",
-        "en_desc": "Central student hub for Student Affairs, registration services, student activities, seminar rooms, career fairs, and the renovated campus Cinema Hall.",
-        "ar_desc": "المركز الرئيسي لشؤون الطلاب والأنشطة الطلابية والندوات وفعاليات التوظيف وقاعة السينما الجامعية.",
+        "en_name": "SSB (Student Services Building, Building 2)",
+        "ar_name": "مبنى خدمات الطلاب SSB (مبنى 2)",
+        "en_desc": "A separate building from the main building (it is not wing B). Central student hub for Student Affairs, registration services, student activities, the Meeting Hall, Cinema Halls 1 and 2, seminars and career events.",
+        "ar_desc": "مبنى مستقل عن المبنى الرئيسي (وليس جناح B). المركز الرئيسي لشؤون الطلاب والتسجيل والأنشطة الطلابية وقاعة الاجتماعات وقاعتي السينما 1 و2 والندوات وفعاليات التوظيف.",
     },
     "C": {
         "en_name": "Building C",
         "ar_name": "مبنى C",
-        "en_desc": "Main scientific academic complex housing Faculty of Pharmacy, Faculty of Engineering, Faculty of Biotechnology, Faculty of Computer Science, and Faculty of Dentistry.",
-        "ar_desc": "المجمع الأكاديمي العلمي الرئيسي ويضم كليات الصيدلة والهندسة والتكنولوجيا الحيوية وعلوم الحاسب وطب الأسنان.",
+        "en_desc": "Light blue wing C on the Faculties of Science and Technology side of the main building (Dentistry, Pharmacy, Engineering, Biotechnology, Computer Science).",
+        "ar_desc": "الجناح اللبني C في جهة كليات العلوم والتكنولوجيا (طب الأسنان والصيدلة والهندسة والتكنولوجيا الحيوية وعلوم الحاسب).",
     },
     "3": {
         "en_name": "Building C",
         "ar_name": "مبنى C",
-        "en_desc": "Main scientific academic complex housing Faculty of Pharmacy, Faculty of Engineering, Faculty of Biotechnology, Faculty of Computer Science, and Faculty of Dentistry.",
-        "ar_desc": "المجمع الأكاديمي العلمي الرئيسي ويضم كليات الصيدلة والهندسة والتكنولوجيا الحيوية وعلوم الحاسب وطب الأسنان.",
+        "en_desc": "Light blue wing C on the Faculties of Science and Technology side of the main building (Dentistry, Pharmacy, Engineering, Biotechnology, Computer Science).",
+        "ar_desc": "الجناح اللبني C في جهة كليات العلوم والتكنولوجيا (طب الأسنان والصيدلة والهندسة والتكنولوجيا الحيوية وعلوم الحاسب).",
     },
     "D": {
         "en_name": "Building D",
         "ar_name": "مبنى D",
-        "en_desc": "Dedicated to specialized scientific research laboratories and Faculty of Dentistry Outpatient Clinics.",
-        "ar_desc": "مخصص للمعامل العلمية المتخصصة وعيادات كلية طب الأسنان الخارجية.",
+        "en_desc": "Red wing D on the Faculties of Science and Technology side of the main building, next to Entrance III.",
+        "ar_desc": "الجناح الأحمر D في جهة كليات العلوم والتكنولوجيا بجوار مدخل III.",
     },
     "4": {
         "en_name": "Building D",
         "ar_name": "مبنى D",
-        "en_desc": "Dedicated to specialized scientific research laboratories and Faculty of Dentistry Outpatient Clinics.",
-        "ar_desc": "مخصص للمعامل العلمية المتخصصة وعيادات كلية طب الأسنان الخارجية.",
+        "en_desc": "Red wing D on the Faculties of Science and Technology side of the main building, next to Entrance III.",
+        "ar_desc": "الجناح الأحمر D في جهة كليات العلوم والتكنولوجيا بجوار مدخل III.",
     },
     "E": {
         "en_name": "Building E",
         "ar_name": "مبنى E",
-        "en_desc": "Houses the Faculty of Arts and Design (Interior Architecture, Graphics, and Media Arts), classrooms, and faculty offices.",
-        "ar_desc": "يضم كلية الفنون والتصميم (العمارة الداخلية والجرافيك والفنون الإعلامية) وقاعات دراسية ومكاتب إدارية.",
+        "en_desc": "Green wing E on the Faculties of Science and Technology side of the main building; nearest outside door is Entrance IV.",
+        "ar_desc": "الجناح الأخضر E في جهة كليات العلوم والتكنولوجيا، وأقرب مدخل هو مدخل IV.",
     },
     "5": {
         "en_name": "Building E",
         "ar_name": "مبنى E",
-        "en_desc": "Houses the Faculty of Arts and Design (Interior Architecture, Graphics, and Media Arts), classrooms, and faculty offices.",
-        "ar_desc": "يضم كلية الفنون والتصميم (العمارة الداخلية والجرافيك والفنون الإعلامية) وقاعات دراسية ومكاتب إدارية.",
+        "en_desc": "Green wing E on the Faculties of Science and Technology side of the main building; nearest outside door is Entrance IV.",
+        "ar_desc": "الجناح الأخضر E في جهة كليات العلوم والتكنولوجيا، وأقرب مدخل هو مدخل IV.",
     },
     "F": {
         "en_name": "Building F",
@@ -487,13 +484,13 @@ FACILITY_ROUTES: List[Tuple[List[str], str, str]] = [
     ),
     (
         ["student affairs", "ssb", "registration office", "شؤون الطلاب", "شئون الطلاب", "خدمات الطلاب", "تسجيل"],
-        "Student Affairs, registration services, student activities, and career offices are located in Building B (SSB — Student Services Building).",
-        "مكاتب شؤون الطلاب والتسجيل والأنشطة الطلابية موجودة في مبنى B (مبنى خدمات الطلاب SSB).",
+        "Student Affairs, registration services, student activities, and career offices are in the SSB (Student Services Building, Building 2). The SSB is a separate building, not wing B of the main building.",
+        "مكاتب شؤون الطلاب والتسجيل والأنشطة الطلابية موجودة في مبنى خدمات الطلاب SSB (مبنى 2)، وهو مبنى مستقل وليس جناح B في المبنى الرئيسي.",
     ),
     (
         ["dentistry", "dental", "clinic", "clinics", "اسنان", "الاسنان", "عيادات", "عياده"],
-        "Faculty of Dentistry classrooms are in Building C, and Dentistry Outpatient Clinics and labs are in Building D and Building H.",
-        "تقع كلية طب الأسنان في مبنى C، وتوجد عيادات الأسنان الخارجية والمعامل في مبنى D ومبنى H.",
+        "The Faculty of Dentistry is on the Faculties of Science and Technology side of the main building (wings C, D and E). Dentistry Outpatient Clinics are in Building H (Research Center) and Building 11 (Dentistry Extension).",
+        "كلية طب الأسنان في جهة كليات العلوم والتكنولوجيا في المبنى الرئيسي (أجنحة C وD وE)، وعيادات الأسنان الخارجية في مبنى H (مركز الأبحاث) ومبنى 11 (توسعة الأسنان).",
     ),
     (
         ["workshop", "workshops", "ورش", "ورشه"],
@@ -502,18 +499,18 @@ FACILITY_ROUTES: List[Tuple[List[str], str, str]] = [
     ),
     (
         ["computer science", "cs", "علوم الحاسب", "حاسبات"],
-        "The Faculty of Computer Science is housed in Building C, with additional computer labs and lecture rooms in Building K (such as K110 and K312), Building G, and Building H.",
-        "تقع كلية علوم الحاسب في مبنى C، كما تستخدم معامل كمبيوتر وقاعات إضافية في مبنى K (مثل K110 وK312) ومبنى G ومبنى H.",
+        "The Faculty of Computer Science is on the Faculties of Science and Technology side of the main building (wings C, D and E), with additional computer labs and lecture rooms in Building K (such as K110 and K312), Building G, and Building H.",
+        "تقع كلية علوم الحاسب في جهة كليات العلوم والتكنولوجيا في المبنى الرئيسي (أجنحة C وD وE)، كما تستخدم معامل كمبيوتر وقاعات إضافية في مبنى K (مثل K110 وK312) ومبنى G ومبنى H.",
     ),
     (
-        ["engineering", "architecture department", "هندسه", "الهندسه", "معماري", "عماره"],
-        "The Faculty of Engineering (including Architectural Systems Engineering) is located in Building C, supported by technical workshops in Building F, computer labs in Building G, and the sustainable MSA Center of Earth.",
-        "تقع كلية الهندسة (بما فيها قسم هندسة النظم المعمارية) في مبنى C، وتدعمها ورش الهندسة في مبنى F ومعامل مبنى G ومركز الأرض المستدام.",
+        ["engineering", "architecture", "architecture department", "هندسه", "الهندسه", "معماري", "معماريه", "عماره", "العماره"],
+        "The Faculty of Engineering (including Architectural Systems Engineering) is on the Faculties of Science and Technology side of the main building (wings C, D and E), supported by technical workshops in Building F, computer labs in Building G, and the sustainable MSA Center of Earth.",
+        "تقع كلية الهندسة (بما فيها قسم هندسة النظم المعمارية) في جهة كليات العلوم والتكنولوجيا في المبنى الرئيسي (أجنحة C وD وE)، وتدعمها ورش الهندسة في مبنى F ومعامل مبنى G ومركز الأرض المستدام.",
     ),
     (
         ["pharmacy", "biotechnology", "biotech", "صيدله", "تكنولوجيا حيويه", "بايوتك"],
-        "The Faculty of Pharmacy and Faculty of Biotechnology are housed in Building C, with specialized scientific labs in Building D and additional sessions in Building K.",
-        "تقع كليتا الصيدلة والتكنولوجيا الحيوية في مبنى C، وتوجد المعامل العلمية المتخصصة في مبنى D مع قاعات إضافية في مبنى K.",
+        "The Faculty of Pharmacy and Faculty of Biotechnology are on the Faculties of Science and Technology side of the main building (wings C, D and E), with additional sessions in Building K.",
+        "تقع كليتا الصيدلة والتكنولوجيا الحيوية في جهة كليات العلوم والتكنولوجيا في المبنى الرئيسي (أجنحة C وD وE)، مع قاعات إضافية في مبنى K.",
     ),
     (
         ["physical therapy", "علاج طبيعي"],
@@ -522,13 +519,13 @@ FACILITY_ROUTES: List[Tuple[List[str], str, str]] = [
     ),
     (
         ["arts", "design", "فنون", "تصميم"],
-        "The Faculty of Arts and Design (Interior Architecture, Graphics, and Media Arts) is located in Building E, with exhibition spaces in Building G and workshops in Building F.",
-        "تقع كلية الفنون والتصميم في مبنى E، مع قاعات المعارض في مبنى G والورش في مبنى F.",
+        "The Faculty of Arts and Design (Interior Architecture, Graphics, and Media Arts) has exhibition spaces in Building G and workshops in Building F.",
+        "كلية الفنون والتصميم لها قاعات معارض في مبنى G وورش في مبنى F.",
     ),
     (
         ["languages", "mass communication", "management", "administration", "لغات", "اعلام", "اداره", "اداريه"],
-        "University Administration, Faculty of Languages, Faculty of Mass Communication, and Faculty of Management Sciences are located in Building A.",
-        "تقع الإدارة الجامعية وكليات اللغات والإعلام والعلوم الإدارية في مبنى A.",
+        "The Faculty of Languages, Faculty of Mass Communication, and Faculty of Management Sciences are on the Faculties of Arts and Humanities side of the main building (wings A and B). The Admission Office is on this side too.",
+        "كليات اللغات والإعلام والعلوم الإدارية في جهة كليات الآداب والعلوم الإنسانية في المبنى الرئيسي (جناحي A وB)، ومكتب القبول في نفس الجهة.",
     ),
     (
         ["mosque", "مسجد", "جامع"],
@@ -538,7 +535,7 @@ FACILITY_ROUTES: List[Tuple[List[str], str, str]] = [
     (
         ["food court", "food", "restaurant", "restaurants", "cafeteria", "cafeterias", "cafe", "cafes", "coffee", "eat", "dining", "فود كورت", "كافتيريا", "كافتيريات", "مطاعم", "مطعم", "كافيه", "اكل", "قهوه"],
         "MSA University Food Court restaurants and cafes:\n• Qadra (قدرة)\n• Krispy Kreme\n• Cinnabon\n• Cilantro\n• TBS (The Bakery Shop)\n• Batates & Zalabya\n• Abu Auf\n• Costa Coffee\n• Papa John's",
-        "المطاعم والكافيهات الموجودة في فود كورت جامعة MSA:\n• قدرة (Qadra)\n• كريسبي كريم (Krispy Kreme)\n• سينابون (Cinnabon)\n• سيلانترو (Cilantro)\n• تي بي إس (TBS - The Bakery Shop)\n• بطاطس وزلابيا (Batates & Zalabya)\n• أبو عوف (Abu Auf)\n• كوستا كوفي (Costa Coffee)\n• بابا جونز (Papa John's)",
+        "في فود كورت الجامعة:\n• قدرة،\n• كريسبي كريم،\n• سينابون،\n• سيلانترو،\n• تي بي إس،\n• بطاطس وزلابيا،\n• أبو عوف،\n• كوستا كوفي،\n• وبابا جونز.",
     ),
 ]
 
@@ -550,12 +547,12 @@ MSA_GATE_DIRECTIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "ar": "ادخل من بوابة 1 (أقرب بوابة)؛ ستجد مبنى A أمامك مباشرة على اليسار عند الساحة الرئيسية.",
         },
         "2": {
-            "en": "Enter through Gate 2 by the Campus Garden, turn right along the front walkway past Building B (SSB) to reach Building A.",
-            "ar": "ادخل من بوابة 2 بجانب حديقة الحرم، واتجه يميناً على الممشى الأمامي بعد مبنى B (SSB) لتصل إلى مبنى A.",
+            "en": "Enter through Gate 2 by the Campus Garden, turn right along the front walkway past Building B to reach Building A.",
+            "ar": "ادخل من بوابة 2 بجانب حديقة الحرم، واتجه يميناً على الممشى الأمامي بعد مبنى B لتصل إلى مبنى A.",
         },
         "3": {
-            "en": "Enter through Gate 3, walk along the main spine past Building C and Building B (SSB) toward the front plaza to reach Building A.",
-            "ar": "ادخل من بوابة 3 وسر في الممشى الرئيسي مروراً بمبنى C ومبنى B (SSB) نحو الساحة الأمامية لتصل إلى مبنى A.",
+            "en": "Enter through Gate 3, walk along the main spine past Building C and Building B toward the front plaza to reach Building A.",
+            "ar": "ادخل من بوابة 3 وسر في الممشى الرئيسي مروراً بمبنى C ومبنى B نحو الساحة الأمامية لتصل إلى مبنى A.",
         },
         "4": {
             "en": "Enter through Gate 4 near the bus zone, walk straight across the central campus walkway toward the main front plaza to reach Building A.",
@@ -564,30 +561,30 @@ MSA_GATE_DIRECTIONS: Dict[str, Dict[str, Dict[str, str]]] = {
     },
     "B": {
         "1": {
-            "en": "Enter through Gate 1, walk straight past Building A on your left to reach Building B (SSB) right ahead.",
-            "ar": "ادخل من بوابة 1 وسر للأمام بعد مبنى A على يسارك لتصل مباشرة إلى مبنى B (مبنى خدمات الطلاب SSB).",
+            "en": "Enter through Gate 1, walk straight past Building A on your left to reach Building B right ahead.",
+            "ar": "ادخل من بوابة 1 وسر للأمام بعد مبنى A على يسارك لتصل مباشرة إلى مبنى B.",
         },
         "2": {
-            "en": "Enter through Gate 2 (nearest gate) beside the Campus Garden; Building B (SSB) is immediately ahead.",
-            "ar": "ادخل من بوابة 2 (أقرب بوابة) بجانب حديقة الحرم الجامعي؛ ستجد مبنى B (SSB) أمامك مباشرة.",
+            "en": "Enter through Gate 2 (nearest gate) beside the Campus Garden; Building B is immediately ahead.",
+            "ar": "ادخل من بوابة 2 (أقرب بوابة) بجانب حديقة الحرم الجامعي؛ ستجد مبنى B أمامك مباشرة.",
         },
         "3": {
-            "en": "Enter through Gate 3, walk straight past Building D and Building C toward the Campus Garden to reach Building B (SSB).",
-            "ar": "ادخل من بوابة 3 وسر للأمام مروراً بمبنى D ومبنى C باتجاه حديقة الحرم لتصل إلى مبنى B (SSB).",
+            "en": "Enter through Gate 3, walk straight past Building D and Building C toward the Campus Garden to reach Building B.",
+            "ar": "ادخل من بوابة 3 وسر للأمام مروراً بمبنى D ومبنى C باتجاه حديقة الحرم لتصل إلى مبنى B.",
         },
         "4": {
-            "en": "Enter through Gate 4, walk along the central walkway past the food court toward the Campus Garden to reach Building B (SSB).",
-            "ar": "ادخل من بوابة 4 وسر في الممشى الأوسط مروراً بمنطقة المطاعم نحو حديقة الحرم لتصل إلى مبنى B (SSB).",
+            "en": "Enter through Gate 4, walk along the central walkway past the food court toward the Campus Garden to reach Building B.",
+            "ar": "ادخل من بوابة 4 وسر في الممشى الأوسط مروراً بمنطقة المطاعم نحو حديقة الحرم لتصل إلى مبنى B.",
         },
     },
     "C": {
         "1": {
-            "en": "Enter through Gate 1, walk straight past Building A and Building B (SSB) along the main walkway to reach Building C.",
-            "ar": "ادخل من بوابة 1 وسر للأمام مروراً بمبنى A ومبنى B (SSB) على الممشى الرئيسي لتصل إلى مبنى C.",
+            "en": "Enter through Gate 1, walk straight past Building A and Building B along the main walkway to reach Building C.",
+            "ar": "ادخل من بوابة 1 وسر للأمام مروراً بمبنى A ومبنى B على الممشى الرئيسي لتصل إلى مبنى C.",
         },
         "2": {
-            "en": "Enter through Gate 2 (nearest gate) beside the Campus Garden, walk straight past Building B (SSB) directly into Building C.",
-            "ar": "ادخل من بوابة 2 (أقرب بوابة) بجانب حديقة الحرم الجامعي، وسر للأمام مباشرة بعد مبنى B (SSB) لتدخل مبنى C.",
+            "en": "Enter through Gate 2 (nearest gate) beside the Campus Garden, walk straight past Building B directly into Building C.",
+            "ar": "ادخل من بوابة 2 (أقرب بوابة) بجانب حديقة الحرم الجامعي، وسر للأمام مباشرة بعد مبنى B لتدخل مبنى C.",
         },
         "3": {
             "en": "Enter through Gate 3 from the Mehwar side, walk straight past Building D into Building C.",
@@ -600,8 +597,8 @@ MSA_GATE_DIRECTIONS: Dict[str, Dict[str, Dict[str, str]]] = {
     },
     "D": {
         "1": {
-            "en": "Enter through Gate 1, walk past Building A, Building B (SSB), and Building C to reach Building D.",
-            "ar": "ادخل من بوابة 1 وسر مروراً بمبنى A ومبنى B (SSB) ومبنى C لتصل إلى مبنى D.",
+            "en": "Enter through Gate 1, walk past Building A, Building B, and Building C to reach Building D.",
+            "ar": "ادخل من بوابة 1 وسر مروراً بمبنى A ومبنى B ومبنى C لتصل إلى مبنى D.",
         },
         "2": {
             "en": "Enter through Gate 2 beside the Campus Garden, continue past Building C along the academic walkway to Building D.",
@@ -706,11 +703,23 @@ MSA_GATE_DIRECTIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "ar": "ادخل من بوابة 4 (أقرب بوابة) وسر بعد مبنى K والمنطقة الرياضية مباشرة إلى مبنى M.",
         },
     },
+    # SSB = Building 2, a separate building in front of the open-air Roman theatre where the two halves
+    # of the main building meet (Google Maps "Msa Student Services Building SSB", XX44+XW3).
+    "SSB": {
+        g: {
+            "en": f"Enter through Gate {g} and head for the round central hall where the two halves of the main building meet. The SSB (Student Services Building, Building 2) is the separate building right in front of the open-air Roman theatre there, with large semicircular stepped seating facing the theatre. It is not wing B.",
+            "ar": f"ادخل من بوابة {g} واتجه للقاعة الدائرية اللي بتتقابل فيها جهتي المبنى الرئيسي. مبنى خدمات الطلاب SSB (مبنى 2) هو المبنى المستقل اللي قدام المسرح الروماني المفتوح على طول، وله مدرجات نص دائرية كبيرة باصة على المسرح. وهو مش جناح B.",
+        }
+        for g in ("1", "2", "3", "4")
+    },
 }
+
+# On the official campus list "Building 2" is the SSB, a separate building (not wing B).
+MSA_BUILDINGS["2"] = MSA_BUILDINGS["SSB"]
 
 BUILDING_GROUP_MAP = {
     "1": "A", "A": "A",
-    "2": "B", "B": "B", "SSB": "B",
+    "B": "B", "2": "SSB", "SSB": "SSB",
     "3": "C", "C": "C",
     "4": "D", "D": "D",
     "5": "E", "E": "E",
@@ -760,28 +769,70 @@ def _build_single_gate_direction(bldg_key: str, floor_step_en: str, floor_step_a
     return f"Directions from Gate {gate}: {step}{floor_step_en}"
 
 
+def _resolve_is_arabic(question: str, ui_lang: str = "") -> bool:
+    """Return True when the reply should be in Arabic: Arabic text in the question, or a numeric/room-code
+    question ("111", "C111", "B205", "K108", "SSB") asked while the kiosk UI is set to Arabic."""
+    q = clean_text(question)
+    if detect_language(q) == "ar":
+        return True
+    if (ui_lang or "").lower().startswith("ar"):
+        no_codes = re.sub(r"\b(?:SSB|MSA|[A-Za-z]\s*[-#]?\s*\d{3})\b", " ", q, flags=re.IGNORECASE)
+        if not re.search(r"[A-Za-z]{3,}", no_codes):
+            return True
+    return False
+
+
 def resolve_msa_room_or_location(
     question: str,
     chunks: List[Dict[str, Any]],
     entry_gate: str = "",
     pending_target: str = "",
+    ui_lang: str = "",
 ) -> Optional[Dict[str, Any]]:
     """Decode MSA room/building codes. If no gate is given, ask which gate (1-4) with interactive options."""
-    q_clean = clean_text(question)
-    q_lang = detect_language(q_clean)
-    is_ar = q_lang == "ar"
+    q_clean = campus_map.spoken_room_codes(clean_text(question))  # typed "قاعة سي مية وحداشر" -> C111
+    is_ar = _resolve_is_arabic(q_clean, ui_lang=ui_lang)
     chosen_gate = _extract_gate_from_question(q_clean, entry_gate=entry_gate)
 
     # If the user replied with just a gate ("Gate 2", "2", "بوابة 3") after a room question, resolve using pending_target
     effective_query = q_clean
     is_gate_followup = False
-    if pending_target and chosen_gate and not re.search(r"\b(SSB|[ABCDEFGHKLMN])\s*[-#]?\s*([0-5]\d{2})\b", q_clean, re.IGNORECASE):
+    if pending_target and chosen_gate and not re.search(r"\b(SSB|[ABCDEFGHKLMN])\s*[-#,.:،]?\s*([0-5]\d{2})\b", q_clean, re.IGNORECASE):
         if not re.search(r"(?:\bbuilding\s+|مبنى\s+|مبني\s+)(SSB|1[0-3]|[1-9]|[ABCDEFGHKLMN])\b", q_clean, re.IGNORECASE):
             effective_query = f"{pending_target} Gate {chosen_gate}"
             is_gate_followup = True
 
+    # 0. Main-building wings A-E follow the official wall map (wing, floor, room number).
+    #    The kiosk knows which entrance it stands at, so no gate question is needed.
+    wall_map_hit = (
+        campus_map.describe_room(effective_query, is_ar)
+        or campus_map.describe_wing(effective_query, is_ar)
+        or campus_map.describe_ssb(effective_query, is_ar)
+        or campus_map.describe_campus_location(effective_query, is_ar)
+    )
+    if wall_map_hit:
+        return {
+            "answer": wall_map_hit["answer"],
+            "matches": [
+                {
+                    "id": f"msa_wallmap_{wall_map_hit['code'].replace(' ', '_').lower()}",
+                    "kind": "room_locator",
+                    "title": f"MSA main building wall map · {wall_map_hit['code']}",
+                    "excerpt": wall_map_hit["answer"][:260],
+                    "source_file": "MSA_Rooms_and_Locations_Guide.md",
+                    "course": "MSA Main Building Wall Map",
+                    "confidence": 0.99,
+                }
+            ],
+            "mode": "msa_room_locator",
+            "needs_gate": False,
+            "pending_target": "",
+            "gate_options": [],
+            "campus_map": wall_map_hit["campus_map"],
+        }
+
     # 1. Exact room code detection like C211, C111, K108, G204, B005, M108, A104, D301, SSB 201
-    room_match = re.search(r"\b(SSB|[ABCDEFGHKLMN])\s*[-#]?\s*([0-5]\d{2})\b", effective_query, re.IGNORECASE)
+    room_match = re.search(r"\b(SSB|[ABCDEFGHKLMN])\s*[-#,.:،]?\s*([0-5]\d{2})\b", effective_query, re.IGNORECASE)
     if room_match:
         bldg_key = room_match.group(1).upper()
         room_num = room_match.group(2)
@@ -915,10 +966,53 @@ def resolve_msa_room_or_location(
                 "gate_options": [],
             }
 
+    # 2b. Bare 3-digit room number without a wing letter (e.g. "111", "قاعة 111", "فين 205؟"):
+    #     Ask the student which wing/building letter it belongs to with clickable wing choices.
+    bare_room = re.fullmatch(
+        r"\s*(?:(?:فين|أين|اين|مكان|موقع|قاعة|قاعه|غرفة|غرفه|مدرج|رقم|where\s+is|room|hall)\s+){0,3}([0-5][0-5][0-9])\s*[؟?!.]*\s*",
+        q_clean,
+        re.IGNORECASE,
+    )
+    if bare_room and not pending_target:
+        num = bare_room.group(1)
+        wings = ("C", "D", "E", "A", "B", "K")
+        wing_opts = [
+            {
+                "gate": "",
+                "label": f"{w}{num}",
+                "target": "",
+                "query": f"فين قاعة {w}{num}؟" if is_ar else f"Where is room {w}{num}?",
+            }
+            for w in wings
+        ]
+        answer = (
+            f"من فضلك حدد حرف الجناح أو المبنى قبل رقم القاعة {num} (مثلاً C{num} أو D{num} أو B{num} أو E{num}) لأرشدك لمكانها بالضبط."
+            if is_ar
+            else f"Please choose the wing or building letter before room {num} (for example C{num}, D{num}, B{num}, or E{num}) so I can guide you to the exact room."
+        )
+        return {
+            "answer": answer,
+            "matches": [
+                {
+                    "id": f"msa_room_need_wing_{num}",
+                    "kind": "room_locator",
+                    "title": f"Room {num} — Choose Wing",
+                    "excerpt": answer,
+                    "source_file": "MSA_Rooms_and_Locations_Guide.md",
+                    "course": "MSA Main Building Wall Map",
+                    "confidence": 0.95,
+                }
+            ],
+            "mode": "msa_room_locator",
+            "needs_gate": False,
+            "pending_target": "",
+            "gate_options": wing_opts,
+        }
+
     # 3. Direct "Where is <facility/faculty>?" or food court / dining intent
     location_intent = bool(
         re.search(
-            r"\b(where|location|located|find|room|hall|floor|building|map|directions|food court|restaurant|restaurants|cafeteria|cafeterias|eat|dining)\b|(فين|أين|اين|مكان|موقع|قاعة|قاعه|غرفة|غرفه|مبنى|مبني|مدرج|فود كورت|مطاعم|مطعم|كافتيريا|اكل)",
+            r"\b(where|location|located|find|room|hall|floor|building|map|directions|food court|restaurant|restaurants|cafeteria|cafeterias|eat|dining|is there an?|are there|have an?|has an?|on campus)\b|(فين|أين|اين|مكان|موقع|قاعة|قاعه|غرفة|غرفه|مبنى|مبني|مدرج|فود كورت|مطاعم|مطعم|كافتيريا|اكل|هل يوجد|يوجد)",
             q_clean,
             re.IGNORECASE,
         )
@@ -948,7 +1042,9 @@ def resolve_msa_room_or_location(
                     break
             if matched_kw:
                 answer = ans_ar if is_ar else ans_en
+                side_map = campus_map.side_for_faculty_answer(ans_en)
                 return {
+                    "campus_map": side_map,
                     "answer": answer,
                     "matches": [
                         {
@@ -1346,6 +1442,11 @@ def _format_single_faculty_tuition(fac_key: str, is_ar: bool) -> Dict[str, Any]:
             f"الطلاب المصريون (بالجنيه المصري):\n{egp_lines}\n{uk_line}{extra}\n\n"
             f"الطلاب الأجانب / غير المصريين (بالدولار الأمريكي{intl_uk}):\n{usd_lines}"
         )
+        a_egp = egp["A"]["total"].replace(" EGP", "").strip()
+        d_egp = egp["D"]["total"].replace(" EGP", "").strip()
+        spoken_answer = (
+            f"مصاريف {fee['label_ar']} من {a_egp} إلى {d_egp} جنيه سنوياً، والتفاصيل كاملة على الشاشة."
+        )
     else:
         uk_line = (
             f"• British Validation Fee ({fee['uk_partner_en']}): + {fee['uk_fee']} per year (paid in 1st semester)."
@@ -1367,9 +1468,15 @@ def _format_single_faculty_tuition(fac_key: str, is_ar: bool) -> Dict[str, Any]:
             f"Egyptian Students (EGP):\n{egp_lines}\n{uk_line}{extra}\n\n"
             f"International / Non-Egyptian Students (USD{intl_uk}):\n{usd_lines}"
         )
+        a_egp = egp["A"]["total"].replace(" EGP", "").strip()
+        d_egp = egp["D"]["total"].replace(" EGP", "").strip()
+        spoken_answer = (
+            f"{fee['label_en']} annual tuition is {a_egp} to {d_egp} Egyptian pounds. Full details are on your screen."
+        )
 
     return {
         "answer": answer,
+        "spoken_answer": spoken_answer,
         "matches": [
             {
                 "id": f"msa_tuition_{fac_key}",
@@ -1423,6 +1530,10 @@ def resolve_msa_tuition_fees(question: str, pending_target: str = "") -> Optiona
 
     # Ignore unrelated course/general price questions (e.g. "price of bitcoin") unless MSA/faculty/tuition context is present
     specific_fac = _match_specific_faculty(q_clean)
+    if not specific_fac:
+        matched_major = _match_specific_major(q_clean)
+        if matched_major:
+            specific_fac = matched_major[0]
     has_msa_or_tuition_ctx = bool(
         specific_fac
         or re.search(
@@ -1475,8 +1586,14 @@ def resolve_msa_tuition_fees(question: str, pending_target: str = "") -> Optiona
         }
         for fee in MSA_TUITION_FEES.values()
     ]
+    spoken_all_tuition = (
+        "المصاريف لكل الكليات معروضة على الشاشة، اختر الكلية للتفاصيل."
+        if is_ar
+        else "Tuition fees for all 11 faculties are on your screen. Pick a faculty for full details."
+    )
     return {
         "answer": answer,
+        "spoken_answer": spoken_all_tuition,
         "matches": [
             {
                 "id": "msa_tuition_all_faculties",
@@ -1540,7 +1657,7 @@ def resolve_msa_faculties(question: str, pending_target: str = "") -> Optional[D
     )
     is_rules_q = bool(
         re.search(
-            r"\b(attendance|gpa|probation|document|documents|igcse|american|elpt|exam|plagiarism|bus|greenwich|bedfordshire|tuition|fee|fees|cost|price|scholarship|scholarships|discount|minimum|score|scores|categories|category|refund|payment|transfer)\b|(غياب|حضور|معدل|اوراق|قبول|امتحان|اتوبيس|جرينتش|بيدفوردشير|مصاريف|مصروفات|رسوم|سعر|بكام|كام|فلوس|منح|منحة|خصم|تنسيق|الحد الادنى|الحد الأدنى|تحويل|سداد|دفع)",
+            r"\b(attendance|gpa|probation|document|documents|igcse|american|elpt|exam|plagiarism|bus|greenwich|bedfordshire|tuition|fee|fees|cost|price|scholarship|scholarships|discount|minimum|score|scores|categories|category|refund|payment|transfer|dean|president|chair|head|professor|doctor|instructor|lecturer|staff)\b|(غياب|حضور|معدل|اوراق|قبول|امتحان|اتوبيس|جرينتش|بيدفوردشير|مصاريف|مصروفات|رسوم|سعر|بكام|كام|فلوس|منح|منحة|خصم|تنسيق|الحد الادنى|الحد الأدنى|تحويل|سداد|دفع|عميد|رئيس|وكيل|دكتور|استاذ|معيد)",
             q_clean,
             re.IGNORECASE,
         )
@@ -1594,7 +1711,9 @@ def build_contextual_followups(question: str, answer: str, mode: str, is_ar: boo
     q_low = clean_text(question).lower()
     combined = f"{q_low} {clean_text(answer).lower()}"
 
-    if any(k in combined for k in ("8085", "8255", "8259", "arm", "i2c", "microprocessor", "assembly", "interrupt", "ppi", "pic", "register", "معالج", "اسمبلي")):
+    # Whole words only: "arm" inside "pharmacists" or course "register"-ation must not pull in course questions.
+    is_campus_answer = mode == "msa_prepared_answer"
+    if not is_campus_answer and re.search(r"\b(8085|8255|8259|arm|i2c|microprocessors?|assembly|interrupts?|ppi|pic)\b|معالج|اسمبلي", combined):
         pool = (
             [
                 "اشرح كيف يعمل متحكم المقاطعات PIC 8259 في معالج 8085؟",
@@ -1610,7 +1729,7 @@ def build_contextual_followups(question: str, answer: str, mode: str, is_ar: boo
                 "What are the main instructions in ARM Assembly from the Micro labs?",
             ]
         )
-    elif any(k in combined for k in ("neural network", "gradient descent", "confusion matrix", "svm", "clustering", "k-means", "kmeans", "q-learning", "qlearning", "reinforcement", "intelligent agent", "search technique")):
+    elif not is_campus_answer and re.search(r"\b(neural network|gradient descent|confusion matrix|svm|clustering|k-means|kmeans|q-learning|qlearning|reinforcement|intelligent agent|search technique)\b", combined):
         pool = (
             [
                 "ما هو الـ Confusion Matrix وكيف نحسب الدقة والـ Recall؟",
@@ -1785,10 +1904,12 @@ def query_local_rag(
     qa_pairs: List[Dict[str, Any]],
     top_k: int = 3,
     use_ollama: bool = False,
-    ollama_model: str = "phi3:mini",
+    ollama_model: str = "",
     entry_gate: str = "",
     pending_target: str = "",
     rag_engine: Any = None,
+    on_piece: Any = None,
+    ui_lang: str = "",
 ) -> Dict[str, Any]:
     """Run real Vector RAG (ChromaDB embeddings + retrieval + augmented generation) with interactive MSA dialogs."""
     start = time.perf_counter()
@@ -1831,40 +1952,76 @@ def query_local_rag(
             "retrieved_chunks": trace_chunks,
         }
 
-    is_ar_q = detect_language(question) == "ar"
+    is_ar_q = _resolve_is_arabic(question, ui_lang=ui_lang)
+
+    # Reject questions specifically about another university (Cairo Univ, AUC, GUC, Ain Shams, etc.)
+    # unless MSA itself is also asked about — prevents MSA tuition/faculty tables answering Cairo Univ queries.
+    _q_norm_uni = re.sub(r"[ً-ْـ]", "", clean_text(question).lower()).replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    _asks_other_uni = bool(
+        re.search(
+            r"\b(cairo university|ain shams|auc|guc|american university|german university|british university in egypt|bue|"
+            r"nile university|helwan university|alexandria university|misr university|must)\b|"
+            r"جامعه القاهره|عين شمس|الجامعه الامريكيه|الجامعه الالمانيه|الجامعه البريطانيه|جامعه حلوان|جامعه النيل|جامعه الاسكندريه",
+            _q_norm_uni,
+            re.IGNORECASE,
+        )
+    )
+    if _asks_other_uni and not re.search(r"\bmsa\b|اكتوبر للعلوم الحديثه", _q_norm_uni, re.IGNORECASE):
+        return _build_not_in_records_response(
+            question,
+            is_ar_q,
+            _build_rag_trace("Anti-Hallucination Guardrail (External University)", []),
+            round((time.perf_counter() - start) * 1000, 1),
+        )
 
     # Handle Yes/No follow-up to "Would you like me to guide you to the Student Affairs location?"
     if pending_target == "GUIDE_STUDENT_AFFAIRS":
         q_low = clean_text(question).lower()
-        is_yes = bool(re.search(r"\b(yes|yeah|yep|sure|ok|okay|please|guide|show|student affairs)\b|(نعم|ايوه|أيوة|اه|آه|أرشدني|موافق|اكيد|أكيد)", q_low, re.IGNORECASE))
-        is_no = bool(re.search(r"\b(no|nope|nah|cancel|thanks)\b|(لا|لأ|شكراً|شكرا)", q_low, re.IGNORECASE)) and not is_yes
+        is_new_question = ("?" in q_low or "؟" in q_low)
+        _ar_b = r"(?:^|[\s،,.!?؟])"
+        _ar_e = r"(?=$|[\s،,.!?؟])"
+        is_yes = (not is_new_question) and bool(
+            re.search(
+                r"\b(yes|yeah|yep|sure|ok|okay|please|guide|show|student affairs)\b"
+                + r"|"
+                + _ar_b + r"(نعم|ايوه|أيوة|ايوا|أيوا|اه|آه|أرشدني|ارشدني|موافق|اكيد|أكيد)" + _ar_e,
+                q_low,
+                re.IGNORECASE,
+            )
+        )
+        is_no = (not is_new_question) and (not is_yes) and bool(
+            re.search(
+                r"\b(no|nope|nah|cancel|thanks)\b"
+                + r"|"
+                + _ar_b + r"(لا|لأ|شكراً|شكرا)" + _ar_e,
+                q_low,
+                re.IGNORECASE,
+            )
+        )
         if is_yes:
             bldg = MSA_BUILDINGS["SSB"]
-            header = (
-                f"تقع مكاتب شؤون الطلاب في {bldg['ar_name']}.\n\nمن أي بوابة دخلت الجامعة؟ اختر بوابة 1 أو بوابة 2 أو بوابة 3 أو بوابة 4 لأعطيك الاتجاهات."
-                if is_ar_q
-                else f"Student Affairs is located in {bldg['en_name']}.\n\nWhich gate did you enter from? Choose Gate 1, Gate 2, Gate 3, or Gate 4 for directions."
-            )
+            ssb = campus_map.describe_ssb(question, is_ar_q, force=True)
             return {
-                "answer": header,
+                "answer": ssb["answer"],
+                "campus_map": ssb["campus_map"],
                 "matches": [
                     {
                         "id": "msa_bldg_ssb",
                         "kind": "room_locator",
                         "title": bldg["ar_name"] if is_ar_q else bldg["en_name"],
-                        "excerpt": header[:220],
+                        "excerpt": ssb["answer"][:220],
                         "source_file": "MSA_Rooms_and_Locations_Guide.md",
-                        "course": "MSA Campus Map & Gate Directions",
+                        "course": "MSA Main Building Wall Map",
                         "confidence": 0.99,
                     }
                 ],
                 "latency_ms": round((time.perf_counter() - start) * 1000, 1),
                 "mode": "msa_room_locator",
-                "needs_gate": True,
-                "pending_target": "SSB",
-                "gate_options": _build_gate_options("SSB", is_ar_q),
+                "needs_gate": False,
+                "pending_target": "",
+                "gate_options": [],
                 "rag_trace": _build_rag_trace("RAG + Student Affairs Wayfinding", []),
-                "suggested_questions": [],
+                "suggested_questions": build_contextual_followups("student affairs", ssb["answer"], "msa_room_locator", is_ar_q),
             }
         if is_no:
             polite = (
@@ -1883,6 +2040,9 @@ def query_local_rag(
                 "rag_trace": _build_rag_trace("Campus Assistant", []),
                 "suggested_questions": build_contextual_followups("general", polite, "assistant_ack", is_ar_q),
             }
+        # Student ignored the Student Affairs Yes/No prompt and asked a brand-new question:
+        # clear pending_target so prepared answers and normal guides handle the new question.
+        pending_target = ""
 
     # Check faculty-specific Q1–Q5 FAQ handler (when user picked a faculty study plan and clicked/typed Q1–Q5)
     faq_hit = resolve_msa_faculty_faq(question, pending_target=pending_target)
@@ -1892,8 +2052,57 @@ def query_local_rag(
         faq_hit["suggested_questions"] = build_contextual_followups(question, faq_hit["answer"], faq_hit["mode"], is_ar_q)
         return faq_hit
 
+    # Prepared bilingual answers for the most common questions (no LLM -> speaks in < 2 s).
+    # Skip only while actively answering a short multi-step dialog reply (gate / faculty / category).
+    q_words = clean_text(question).split()
+    looks_like_new_question = (
+        not pending_target
+        or "?" in question
+        or "؟" in question
+        or len(q_words) >= 4
+    )
+    prepared = None
+    if looks_like_new_question:
+        prepared = fast_answers.answer(
+            question,
+            is_ar_q,
+            query_vec=rag_engine.query_vector_for(question) if rag_engine is not None else None,
+            embed=rag_engine.embed_texts if rag_engine is not None else None,
+        )
+
+    def _prepared_response(hit: Dict[str, Any]) -> Dict[str, Any]:
+        match = {
+            "id": f"prepared_{hit['id']}",
+            "kind": "prepared_answer",
+            "title": hit["id"].replace("_", " ").title(),
+            "excerpt": hit["answer"][:260],
+            "source_file": hit["source_file"],
+            "course": "MSA Prepared Answers",
+            "confidence": 0.97,
+        }
+        extra: Dict[str, Any] = {}
+        if hit.get("map") == "arts":  # e.g. the Admission Office: light up wings A/B + phone QR to its pin
+            extra["campus_map"] = campus_map.map_payload(campus_map.SIDES["arts"]["wings"], point="arts")
+        return {
+            **extra,
+            "answer": hit["answer"],
+            "matches": [match],
+            "latency_ms": round((time.perf_counter() - start) * 1000, 1),
+            "mode": "msa_prepared_answer",
+            "needs_gate": False,
+            "pending_target": "",
+            "gate_options": [],
+            "rag_trace": _build_rag_trace("RAG + Prepared MSA Answer", [match]),
+            "suggested_questions": build_contextual_followups(question, hit["answer"], "msa_prepared_answer", is_ar_q),
+        }
+
+    # These topics mention "fees" / "UK" / faculty names, which the broader fees and faculty
+    # guides below would otherwise grab with a less relevant table.
+    if prepared and prepared["id"] in fast_answers.BEFORE_GUIDES:
+        return _prepared_response(prepared)
+
     # Check MSA official 2026/2027 tuition fees categories advisor (all 11 faculties x A/B/C/D)
-    tuition_hit = resolve_msa_tuition_fees(question, pending_target=pending_target)
+    tuition_hit =resolve_msa_tuition_fees(question, pending_target=pending_target)
     if tuition_hit:
         tuition_hit["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
         tuition_hit["rag_trace"] = _build_rag_trace("RAG + Official MSA Tuition Table (2026/2027)", tuition_hit["matches"])
@@ -1915,7 +2124,7 @@ def query_local_rag(
         return faculty_hit
 
     # Check MSA room / building / facility locator (augmented with live vector RAG trace)
-    room_hit = resolve_msa_room_or_location(question, chunks, entry_gate=entry_gate, pending_target=pending_target)
+    room_hit = resolve_msa_room_or_location(question, chunks, entry_gate=entry_gate, pending_target=pending_target, ui_lang=ui_lang)
     if room_hit:
         room_hit["latency_ms"] = round((time.perf_counter() - start) * 1000, 1)
         room_hit["rag_trace"] = _build_rag_trace("RAG + MSA Campus Gate Locator", room_hit["matches"])
@@ -1923,6 +2132,9 @@ def query_local_rag(
             [] if room_hit.get("needs_gate") else build_contextual_followups(question, room_hit["answer"], room_hit["mode"], is_ar_q)
         )
         return room_hit
+
+    if prepared:
+        return _prepared_response(prepared)
 
     if not chunks and not qa_pairs:
         return {
@@ -1941,6 +2153,7 @@ def query_local_rag(
             retrieved=retrieved_vectors,
             use_ollama=use_ollama,
             ollama_model=ollama_model,
+            on_piece=on_piece,
         )
         if gen_mode == "not_found" or answer == "NOT_IN_RECORDS":
             return _build_not_in_records_response(
@@ -2073,8 +2286,9 @@ def query_local_rag(
                 f"Context:\n{context_blocks}\n\nStudent question: {question}\nAnswer:"
             )
             resp = requests.post(
-                "http://127.0.0.1:11434/api/generate",
-                json={"model": ollama_model, "prompt": prompt, "stream": False},
+                f"{OLLAMA_URL}/api/generate",
+                json={"model": ollama_model, "prompt": prompt, "stream": False, "keep_alive": "60m",
+                      "options": {"num_ctx": 2048}},
                 timeout=20,
             )
             if resp.status_code == 200 and resp.json().get("response"):
@@ -2105,7 +2319,7 @@ def query_local_rag(
     }
 
 
-def check_ollama_status(ollama_url: str = "http://127.0.0.1:11434") -> Dict[str, Any]:
+def check_ollama_status(ollama_url: str = OLLAMA_URL) -> Dict[str, Any]:
     """Probe local Ollama daemon without blocking."""
     try:
         resp = requests.get(f"{ollama_url}/api/tags", timeout=1.2)
@@ -2226,7 +2440,7 @@ def ingest_into_local_chroma(chunks: List[Dict[str, Any]], persist_dir: Path) ->
         embeddings = []
         for c in chunks:
             r = requests.post(
-                "http://127.0.0.1:11434/api/embeddings",
+                f"{OLLAMA_URL}/api/embeddings",
                 json={"model": "nomic-embed-text", "prompt": c["text"]},
                 timeout=15,
             )

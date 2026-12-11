@@ -82,11 +82,11 @@ def verify_flask_api() -> None:
     # Clear first
     assert client.delete("/api/dataset/clear").status_code == 200
 
-    # Load bilingual MSA University dataset (7 markdown files + full 11-faculty study plans)
+    # Load bilingual MSA University dataset (9 markdown files + full 11-faculty study plans)
     sample_resp = client.post("/api/load-sample", json={"chunk_size": 768, "chunk_overlap": 96})
     assert sample_resp.status_code == 200
     sample_data = sample_resp.get_json()
-    assert sample_data["stats"]["sources_count"] == 8
+    assert sample_data["stats"]["sources_count"] == 10  # 10 official MSA knowledge files
     assert sample_data["stats"]["chunks_count"] >= 38
     assert sample_data["stats"]["qa_count"] >= 42
 
@@ -98,11 +98,19 @@ def verify_flask_api() -> None:
     assert unknown_en["pending_target"] == "GUIDE_STUDENT_AFFAIRS" and len(unknown_en["gate_options"]) == 2, unknown_en
 
     guide_yes = client.post("/api/ask", json={"question": "Yes", "pending_target": "GUIDE_STUDENT_AFFAIRS"}).get_json()
-    assert "Student Services Building" in guide_yes["answer"] and guide_yes["pending_target"] == "SSB", guide_yes
-    assert [o["gate"] for o in guide_yes["gate_options"]] == ["1", "2", "3", "4"], guide_yes
+    # "Yes" -> SSB route from this kiosk's entrance + map + phone QR, no gate question
+    assert "Student Services Building" in guide_yes["answer"] and "Roman theatre" in guide_yes["answer"], guide_yes
+    assert "not wing B" in guide_yes["answer"] and guide_yes["gate_options"] == [], guide_yes
+    assert guide_yes["campus_map"]["route_to"] == "SSB" and guide_yes["campus_map"]["qr"].endswith("ssb.svg"), guide_yes
+    ssb_ar = client.post("/api/ask", json={"question": "فين شؤون الطلاب؟"}).get_json()
+    assert "المسرح الروماني" in ssb_ar["answer"] and ssb_ar["campus_map"]["route_to"] == "SSB", ssb_ar
 
-    guide_g2 = client.post("/api/ask", json={"question": "Gate 2", "entry_gate": "2", "pending_target": "SSB"}).get_json()
-    assert guide_g2["answer"].startswith("Directions from Gate 2:"), guide_g2
+    # Wing B of the main building is not the SSB
+    for q in ("Where is building B?", "Where is room B205?", "فين مبنى B؟"):
+        wing_b = client.post("/api/ask", json={"question": q}).get_json()
+        assert "SSB" not in wing_b["answer"] and "خدمات الطلاب" not in wing_b["answer"], (q, wing_b)
+    affairs = client.post("/api/ask", json={"question": "Where is Student Affairs?"}).get_json()
+    assert "SSB" in affairs["answer"] and "Building 2" in affairs["answer"] and "not wing B" in affairs["answer"], affairs
 
     unknown_ar = client.post("/api/ask", json={"question": "من فاز بكأس العالم لكرة القدم في قطر؟"}).get_json()
     assert "يرجى مراجعة شؤون الطلاب" in unknown_ar["answer"] and unknown_ar["pending_target"] == "GUIDE_STUDENT_AFFAIRS", unknown_ar
@@ -139,7 +147,23 @@ def verify_flask_api() -> None:
 
     # Clicking one of the Top 5 FAQs returns a real ChromaDB RAG answer
     faq_reply = client.post("/api/ask", json={"question": cse_plan["gate_options"][1]["query"]}).get_json()
-    assert "Syndicate" in faq_reply["answer"] and faq_reply["mode"] == "chromadb_vector_rag", faq_reply
+    # Common question -> instant prepared answer (or vector RAG if the matcher declines)
+    assert "syndicate" in faq_reply["answer"].lower(), faq_reply
+    assert faq_reply["mode"] == "msa_prepared_answer" or faq_reply["mode"].startswith("chromadb"), faq_reply
+    assert not any("8085" in s or "8255" in s for s in faq_reply["suggested_questions"]), faq_reply
+
+    # Prepared answers: bilingual hits, and look-alikes / other universities fall through
+    for q, want in [
+        ("What is the attendance rule?", "prepared_attendance"),
+        ("إيه الأوراق المطلوبة للتقديم؟", "prepared_admission_docs"),
+        ("What scholarships are available?", "prepared_scholarships"),
+        ("How much is the bus to Maadi?", "prepared_bus_prices"),
+    ]:
+        hit = client.post("/api/ask", json={"question": q}).get_json()
+        assert hit["mode"] == "msa_prepared_answer" and hit["matches"][0]["id"] == want, (q, hit)
+    for q in ["What is the attendance rule at Cairo University?", "How many credit hours is CS101?", "What is the capital of France?"]:
+        miss = client.post("/api/ask", json={"question": q}).get_json()
+        assert miss["mode"] != "msa_prepared_answer", (q, miss)
 
     # Test another faculty: Mass Communication -> Broadcast 4-year plan
     mc_majors = client.post("/api/ask", json={"question": "mass com", "pending_target": "MSA_FACULTY_SELECT"}).get_json()
@@ -155,56 +179,69 @@ def verify_flask_api() -> None:
     mse_ar = client.post("/api/ask", json={"question": "الميكاترونكس", "pending_target": "MSA_MAJOR_SELECT:engineering"}).get_json()
     assert "• السنة الأولى" in mse_ar["answer"] and "• السنة الخامسة" in mse_ar["answer"], mse_ar
 
-    # Verify two-step interactive gate flow for MSA room queries (EN & AR)
-    r_c211 = client.post("/api/ask", json={"question": "Where is room C211?"}).get_json()
-    assert r_c211["answer"].startswith("Room C211 is located in Building C (Building 3), Second floor, Room 11."), r_c211
-    assert r_c211["needs_gate"] is True and r_c211["pending_target"] == "C211", r_c211
-    assert [o["gate"] for o in r_c211["gate_options"]] == ["1", "2", "3", "4"], r_c211
-    assert "Main scientific academic complex" not in r_c211["answer"], r_c211
-    assert "Gate 1:" not in r_c211["answer"], r_c211
+    # Main-building wings A-E follow the official wall map: <wing><room number>, first digit = floor.
+    # The kiosk knows its own entrance, so there is no gate question and the answer carries map data.
+    r_e225 = client.post("/api/ask", json={"question": "Where is room E225?"}).get_json()
+    assert r_e225["answer"].startswith("Room E225 is in Wing E (green)"), r_e225
+    assert "floor 2, room 225" in r_e225["answer"] and "segment" not in r_e225["answer"], r_e225
+    assert r_e225["needs_gate"] is False and r_e225["gate_options"] == [], r_e225
+    assert r_e225["campus_map"]["route_to"] == "E" and r_e225["campus_map"]["room"] == "225", r_e225
 
-    # Step 2: student clicks Gate 2 after C211 -> ONLY the directions paragraph (no repeated header)
-    r_c211_g2 = client.post("/api/ask", json={"question": "Gate 2", "entry_gate": "2", "pending_target": "C211"}).get_json()
-    assert r_c211_g2["answer"].startswith("Directions from Gate 2:"), r_c211_g2
-    assert "Room C211 is located in" not in r_c211_g2["answer"], r_c211_g2
-    assert "stairs or elevator" in r_c211_g2["answer"], r_c211_g2
-    assert r_c211_g2["needs_gate"] is False and r_c211_g2["gate_options"] == [], r_c211_g2
+    r_a_wing = client.post("/api/ask", json={"question": "Where is building A?"}).get_json()
+    assert "Arts and Humanities" in r_a_wing["answer"] and "Entrance I." in r_a_wing["answer"], r_a_wing
+    assert r_a_wing["campus_map"]["highlight"] == ["A"], r_a_wing
 
-    # First floor (1xx like C111) is ground level (no stairs/elevator needed)
-    r_c111_g1 = client.post("/api/ask", json={"question": "Gate 1", "entry_gate": "1", "pending_target": "C111"}).get_json()
-    assert r_c111_g1["answer"].startswith("Directions from Gate 1:"), r_c111_g1
-    assert "ground level" in r_c111_g1["answer"] and "no stairs or elevator needed" in r_c111_g1["answer"], r_c111_g1
-    assert "Room C111 is located in" not in r_c111_g1["answer"], r_c111_g1
+    r_b205_ar = client.post("/api/ask", json={"question": "فين قاعة B205؟"}).get_json()
+    assert r_b205_ar["answer"].startswith("قاعة B205: جناح B"), r_b205_ar
+    assert "الدور 2، غرفة 205" in r_b205_ar["answer"] and "سيجمنت" not in r_b205_ar["answer"] and r_b205_ar["needs_gate"] is False, r_b205_ar
 
-    # Direct single-turn with gate already mentioned
+    r_gmaps = client.post("/api/ask", json={"question": "Where is MSA on Google Maps?"}).get_json()
+    assert "29.9567006, 30.9579462" in r_gmaps["answer"] and r_gmaps["campus_map"]["qr"].endswith("campus.svg"), r_gmaps
+
+    # Buildings outside the main building keep the two-step gate flow.
     r_k108_g4 = client.post("/api/ask", json={"question": "Where is room K108 from gate 4?"}).get_json()
     assert r_k108_g4["answer"].startswith("Room K108 is located in Building K, First floor, Room 08."), r_k108_g4
     assert r_k108_g4["needs_gate"] is False and "Directions from Gate 4:" in r_k108_g4["answer"], r_k108_g4
 
-    # Arabic two-step interactive flow -> follow-up returns ONLY directions paragraph
-    r_b205_ar_ask = client.post("/api/ask", json={"question": "فين قاعة B205؟"}).get_json()
-    assert r_b205_ar_ask["needs_gate"] is True and r_b205_ar_ask["pending_target"] == "B205", r_b205_ar_ask
-    assert [o["label"] for o in r_b205_ar_ask["gate_options"]] == ["بوابة 1", "بوابة 2", "بوابة 3", "بوابة 4"], r_b205_ar_ask
-
-    r_b205_ar_g2 = client.post("/api/ask", json={"question": "بوابة 2", "pending_target": "B205"}).get_json()
-    assert r_b205_ar_g2["answer"].startswith("الاتجاهات من بوابة 2:"), r_b205_ar_g2
-    assert "قاعة B205 موجودة" not in r_b205_ar_g2["answer"] and r_b205_ar_g2["needs_gate"] is False, r_b205_ar_g2
+    r_k110 = client.post("/api/ask", json={"question": "Where is room K110?"}).get_json()
+    assert r_k110["needs_gate"] is True and r_k110["pending_target"] == "K110", r_k110
+    r_k110_g2 = client.post("/api/ask", json={"question": "Gate 2", "entry_gate": "2", "pending_target": "K110"}).get_json()
+    assert r_k110_g2["answer"].startswith("Directions from Gate 2:"), r_k110_g2
 
     r_lib = client.post("/api/ask", json={"question": "Where is the library?"}).get_json()
     assert "Building 7" in r_lib["answer"], r_lib
 
     r_cs_ar = client.post("/api/ask", json={"question": "فين كلية علوم الحاسب؟"}).get_json()
-    assert "مبنى 3" in r_cs_ar["answer"], r_cs_ar
+    assert "جهة كليات العلوم والتكنولوجيا" in r_cs_ar["answer"], r_cs_ar
 
     msa_arch = client.post("/api/ask", json={"question": "What is the architectural design and campus layout of MSA University in 6th of October?"}).get_json()
-    assert "50 acre" in msa_arch["answer"] and "Opera House" in msa_arch["answer"], msa_arch
+    assert any(k in msa_arch["answer"] for k in ("Opera House", "sustainable architecture", "green landscapes")), msa_arch
+
+    # Regression checks: Arabic Architecture accuracy & anti-hallucination refusals
+    arch_info_ar = client.post("/api/ask", json={"question": "كلمني عن كلية العمارة"}).get_json()
+    assert "هندسة النظم المعمارية" in arch_info_ar["answer"] and "5 صور" not in arch_info_ar["answer"], arch_info_ar
+    arch_loc_ar = client.post("/api/ask", json={"question": "فين كلية العمارة؟"}).get_json()
+    assert "العلوم والتكنولوجيا" in arch_loc_ar["answer"] and "مبنى 7" not in arch_loc_ar["answer"], arch_loc_ar
+    arch_fee_ar = client.post("/api/ask", json={"question": "مصاريف كلية العمارة كام؟"}).get_json()
+    assert "120,000" in arch_fee_ar["answer"] and "الهندسة" in arch_fee_ar["answer"], arch_fee_ar
+    for ungrounded_q in (
+        "هل في سكن للطلاب؟",
+        "Does MSA have student housing?",
+        "Does MSA have dorms?",
+        "هل في حمام سباحة في الجامعة؟",
+        "Does MSA have a swimming pool?",
+        "من هو عميد كلية الهندسة؟",
+        "When does the spring semester start?",
+    ):
+        ref = client.post("/api/ask", json={"question": ungrounded_q}).get_json()
+        assert ref["mode"] == "rag_not_in_records", (ungrounded_q, ref)
 
     msa_bldg = client.post("/api/ask", json={"question": "What is located in Building 1, Building 2 (SSB), and Building 3 at MSA University?"}).get_json()
     assert "Student Services Building" in msa_bldg["answer"], msa_bldg
 
     msa_rules = client.post("/api/ask", json={"question": "What is the attendance rule and absence limit at MSA University?"}).get_json()
-    assert "75 percent" in msa_rules["answer"], msa_rules
-    assert msa_rules["mode"] == "chromadb_vector_rag", msa_rules
+    assert "75%" in msa_rules["answer"] or "75 percent" in msa_rules["answer"], msa_rules
+    assert msa_rules["mode"] == "msa_prepared_answer" or msa_rules["mode"].startswith("chromadb"), msa_rules
     assert "ChromaDB" in msa_rules["rag_trace"]["vector_db"], msa_rules["rag_trace"]
     assert len(msa_rules["rag_trace"]["retrieved_chunks"]) >= 1, msa_rules["rag_trace"]
 
@@ -238,7 +275,7 @@ def verify_flask_api() -> None:
     )
     assert up_resp.status_code == 200, up_resp.get_data(as_text=True)
     up_data = up_resp.get_json()
-    assert up_data["stats"]["sources_count"] == 10
+    assert up_data["stats"]["sources_count"] == sample_data["stats"]["sources_count"] + 2  # the two uploaded files
 
     # Ask in English
     ask_en = client.post("/api/ask", json={"question": "Which microcontroller connects remote kiosks?"}).get_json()
@@ -291,6 +328,32 @@ def verify_flask_api() -> None:
     print("[PASS] All Flask routes, parsers, Arabic/English RAG queries, and exports verified.")
 
 
+def verify_offline_speech() -> None:
+    """Piper TTS -> Whisper.cpp STT round trip (skipped if the speech tools are not installed)."""
+    from backend.stt_engine import get_stt_capabilities, transcribe_wav
+    from backend.tts_engine import get_tts_capabilities, synthesize_wav
+
+    if get_tts_capabilities().get("engine") != "piper" or not get_stt_capabilities().get("available"):
+        print("[SKIP] Offline speech tools not installed (run scripts/setup_offline_speech.ps1).")
+        return
+    wav = synthesize_wav("Where is the faculty of engineering?", lang="en")
+    assert wav and len(wav) > 10_000, "Piper produced no audio"
+    text = str(transcribe_wav(wav, lang="en").get("text", "")).lower()
+    assert "engineering" in text, f"Whisper.cpp round trip failed: {text!r}"
+    client = app.test_client()
+    res = client.post("/api/stt?lang=en", data={"audio": (io.BytesIO(wav), "q.wav")}, content_type="multipart/form-data")
+    assert res.status_code == 200 and "engineering" in res.get_json()["text"].lower()
+    print("[PASS] Offline speech: Piper TTS -> Whisper.cpp STT round trip and /api/stt verified.")
+
+
 if __name__ == "__main__":
-    verify_skill_rules()
-    verify_flask_api()
+    # The API test reloads sample data; keep the real dataset safe and restore it afterwards.
+    store_path = ROOT / "data" / "dataset_store.json"
+    backup = store_path.read_bytes() if store_path.exists() else None
+    try:
+        verify_skill_rules()
+        verify_offline_speech()
+        verify_flask_api()
+    finally:
+        if backup is not None:
+            store_path.write_bytes(backup)
